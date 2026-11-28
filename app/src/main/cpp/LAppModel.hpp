@@ -39,6 +39,9 @@ public:
      */
     void LoadAssets(const Csm::csmChar* dir, const  Csm::csmChar* fileName);
 
+    /** True only when Cubism data and its OpenGL renderer are both available. */
+    Csm::csmBool IsRenderable() const;
+
     /**
      * @brief レンダラを再構築する
      *
