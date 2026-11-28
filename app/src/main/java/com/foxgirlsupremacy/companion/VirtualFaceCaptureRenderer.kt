@@ -32,7 +32,7 @@ class VirtualFaceCaptureRenderer(
     private var animationsEnabled = true
     @Volatile private var faceTrackingActive = false
     @Volatile private var nativeStarted = false
-    private val avatarAdapter = Live2DAvatarAdapter(::postNative)
+    private val avatarAdapter = Live2DAvatarAdapter(::postNative, Settings(appContext))
 
     override fun createView(context: Context): View {
         JniBridgeJava.SetContext(appContext.applicationContext)
