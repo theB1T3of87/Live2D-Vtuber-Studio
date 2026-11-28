@@ -201,6 +201,7 @@ private:
     Csm::csmInt32 _indexParamMouthForm;
     Csm::csmInt32 _indexParamMouthOpenY;
     Csm::csmBool _motionUpdated; ///< モーション更新フラグ
+    Csm::csmBool _texturesReady; ///< All model textures are uploaded and bound
     Csm::csmBool _faceTrackingActive; ///< Face tracking owns the head pose while enabled
 
     Csm::Rendering::CubismRenderTarget_OpenGLES2  _renderBuffer;   ///< フレームバッファ以外の描画先
