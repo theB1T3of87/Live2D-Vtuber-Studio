@@ -35,11 +35,9 @@ android {
 
     sourceSets.getByName("main").apply {
         java.srcDirs("src/main/java")
-        assets.srcDirs(
-            "src/main/assets",
-            "../CubismSdkForNative-5-r.5/Samples/OpenGL/Shaders/StandardES",
-            "../CubismSdkForNative-5-r.5/Framework/src/Rendering/OpenGL/Shaders/StandardES",
-        )
+        // Sprite shaders are maintained in app/src/main/assets to avoid
+        // duplicate asset names from the SDK's two sample shader directories.
+        assets.srcDirs("src/main/assets")
         jniLibs.srcDirs("src/main/jniLibs")
     }
 
