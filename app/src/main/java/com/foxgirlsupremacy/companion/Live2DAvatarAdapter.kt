@@ -58,7 +58,7 @@ class Live2DAvatarAdapter(
                 initialized = true
                 return current
             }
-            val alpha = (1f - exp(-deltaMs.coerceIn(1f, 100f) / timeConstantMs))
+            val alpha = (1f - exp((-deltaMs.coerceIn(1f, 100f) / timeConstantMs).toDouble()).toFloat())
                 .coerceIn(0f, 1f)
             current += (target - current) * alpha
             return current
