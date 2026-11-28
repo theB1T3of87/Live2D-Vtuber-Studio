@@ -4,11 +4,17 @@ import com.example.commondata.ARKitBlendShapes
 import com.example.commondata.HeadPoseData
 import com.live2d.demo.JniBridgeJava
 import kotlin.math.max
+import kotlin.math.exp
 
 /**
- * Converts VirtualFaceCapture's ARKit blendshapes into stable Cubism inputs.
- * Eye closure uses hysteresis-like thresholds and asymmetric smoothing:
- * closing is quick, while reopening is deliberately steadier to avoid jitter.
+ * Maps VirtualFaceCapture's calibrated ARKit-52 output to the Cubism parameters
+ * exposed by the VirtualFaceCapture Live2D module.
+ *
+ * Head angles use a time-based low-pass filter so motion stays smooth at
+ * different camera frame rates. Facial expression values are filtered
+ * separately to avoid adding excessive latency to blinking and talking.
+ *
+ * All native writes are dispatched onto the renderer's GL thread.
  */
 class Live2DAvatarAdapter(
     private val dispatchToGl: (() -> Unit) -> Unit,
@@ -24,16 +30,15 @@ class Live2DAvatarAdapter(
         private var samples = 0
 
         fun normalize(value: Float): Float {
-            val safe = value.takeIf { it.isFinite() } ?: 0f
             samples++
-            if (safe < 0f) negative += ((-safe) - negative) * adaptationRate
-            else positive += (safe - positive) * adaptationRate
+            if (value < 0f) negative += ((-value) - negative) * adaptationRate
+            else positive += (value - positive) * adaptationRate
 
             val blend = (samples / 100f).coerceIn(0f, 1f)
             val negRange = max(minRange, defaultNegativeRange * (1f - blend) + negative * blend)
             val posRange = max(minRange, defaultPositiveRange * (1f - blend) + positive * blend)
-            return if (safe < 0f) (safe / negRange).coerceIn(-1f, 0f)
-            else (safe / posRange).coerceIn(0f, 1f)
+            return if (value < 0f) (value / negRange).coerceIn(-1f, 0f)
+            else (value / posRange).coerceIn(0f, 1f)
         }
 
         fun reset() {
@@ -43,76 +48,112 @@ class Live2DAvatarAdapter(
         }
     }
 
+    private class SmoothValue(private val timeConstantMs: Float) {
+        private var current = 0f
+        private var initialized = false
+
+        fun update(target: Float, deltaMs: Float): Float {
+            if (!initialized) {
+                current = target
+                initialized = true
+                return current
+            }
+            val alpha = (1f - exp(-deltaMs.coerceIn(1f, 100f) / timeConstantMs))
+                .coerceIn(0f, 1f)
+            current += (target - current) * alpha
+            return current
+        }
+
+        fun reset() {
+            current = 0f
+            initialized = false
+        }
+    }
+
     private val pitch = AdaptiveAngleNormalizer(20f, 40f, 10f)
     private val yaw = AdaptiveAngleNormalizer(45f, 45f, 15f)
     private val roll = AdaptiveAngleNormalizer(30f, 30f, 10f)
 
-    @Volatile private var filteredLeftEye = 1f
-    @Volatile private var filteredRightEye = 1f
-    @Volatile private var filteredMouthOpen = 0f
-    @Volatile private var filteredMouthForm = 0f
+    // A slightly longer time constant removes head jitter without making
+    // intentional turns feel delayed.
+    private val smoothPitch = SmoothValue(105f)
+    private val smoothYaw = SmoothValue(105f)
+    private val smoothRoll = SmoothValue(90f)
 
-    private fun finiteUnit(value: Float): Float =
-        if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+    private val smoothMouthForm = SmoothValue(65f)
+    private val smoothMouthOpen = SmoothValue(45f)
+    private val smoothEyeLeft = SmoothValue(45f)
+    private val smoothEyeRight = SmoothValue(45f)
+    private val smoothGazeX = SmoothValue(75f)
+    private val smoothGazeY = SmoothValue(75f)
 
-    /**
-     * MediaPipe/ARKit blink values are noisy around the open-eye baseline.
-     * Ignore small fluctuations, reserve full closure for a clear blink, and
-     * smooth the result so one bad frame cannot make the avatar wink.
-     */
-    private fun eyeOpenFromBlink(blinkValue: Float, wideValue: Float): Float {
-        val blink = finiteUnit(blinkValue)
-        val wide = finiteUnit(wideValue)
-        val open = when {
-            blink <= 0.22f -> 1f
-            blink >= 0.78f -> 0f
-            else -> (0.78f - blink) / (0.78f - 0.22f)
-        }
-        return max(open, wide * 0.25f).coerceIn(0f, 1f)
-    }
-
-    private fun smoothEye(previous: Float, target: Float): Float {
-        val alpha = if (target < previous) 0.72f else 0.24f
-        return (previous + (target - previous) * alpha).coerceIn(0f, 1f)
-    }
-
-    private fun smooth(previous: Float, target: Float, alpha: Float): Float =
-        (previous + (target - previous) * alpha).let {
-            if (it.isFinite()) it else target
-        }
+    private var lastFrameNanos = 0L
 
     fun onFrame(blendShapes: ARKitBlendShapes, headPose: HeadPoseData) {
-        val leftTarget = eyeOpenFromBlink(blendShapes.eyeBlinkLeft, blendShapes.eyeWideLeft)
-        val rightTarget = eyeOpenFromBlink(blendShapes.eyeBlinkRight, blendShapes.eyeWideRight)
-        filteredLeftEye = smoothEye(filteredLeftEye, leftTarget)
-        filteredRightEye = smoothEye(filteredRightEye, rightTarget)
+        val now = System.nanoTime()
+        val deltaMs = if (lastFrameNanos == 0L) 16f
+            else ((now - lastFrameNanos) / 1_000_000f).coerceIn(1f, 100f)
+        lastFrameNanos = now
 
-        val smile = (finiteUnit(blendShapes.mouthSmileLeft) + finiteUnit(blendShapes.mouthSmileRight)) * 0.5f
-        val frown = (finiteUnit(blendShapes.mouthFrownLeft) + finiteUnit(blendShapes.mouthFrownRight)) * 0.5f
-        val dimple = (finiteUnit(blendShapes.mouthDimpleLeft) + finiteUnit(blendShapes.mouthDimpleRight)) * 0.5f
-        val mouthFormTarget = ((smile - frown + dimple * 0.12f) * 2.0f).coerceIn(-1f, 1f)
-        val mouthOpenTarget = (finiteUnit(blendShapes.jawOpen) * 1.25f).coerceIn(0f, 1f)
-        filteredMouthForm = smooth(filteredMouthForm, mouthFormTarget, 0.38f)
-        filteredMouthOpen = smooth(filteredMouthOpen, mouthOpenTarget, 0.42f)
+        // Preserve blink tracking, while adding the natural eye narrowing
+        // associated with a smile. The current JNI bridge exposes eye-open
+        // controls rather than independent ParamEyeLSmile/ParamEyeRSmile IDs.
+        val smileEyeLeft = max(
+            blendShapes.eyeSquintLeft,
+            blendShapes.cheekSquintLeft * 0.55f,
+        ).coerceIn(0f, 1f)
+        val smileEyeRight = max(
+            blendShapes.eyeSquintRight,
+            blendShapes.cheekSquintRight * 0.55f,
+        ).coerceIn(0f, 1f)
 
-        val pitchValue = -pitch.normalize(headPose.pitch)
-        val yawValue = -yaw.normalize(headPose.yaw)
-        val rollValue = roll.normalize(headPose.roll)
+        val eyeLeftTarget = (
+            (1f - blendShapes.eyeBlinkLeft) * (1f - smileEyeLeft * 0.22f)
+        ).coerceIn(0f, 1f)
+        val eyeRightTarget = (
+            (1f - blendShapes.eyeBlinkRight) * (1f - smileEyeRight * 0.22f)
+        ).coerceIn(0f, 1f)
+
+        val mouthOpenTarget = blendShapes.jawOpen.coerceIn(0f, 1f)
+
+        // Positive smile drives the mouth-form parameter; frown remains
+        // negative. Jaw opening stays on its own independent parameter.
+        val smileMouth = (
+            (blendShapes.mouthSmileLeft + blendShapes.mouthSmileRight) * 0.5f
+        ).coerceIn(0f, 1f)
+        val frownMouth = (
+            (blendShapes.mouthFrownLeft + blendShapes.mouthFrownRight) * 0.5f
+        ).coerceIn(0f, 1f)
+        val mouthFormTarget = (smileMouth - frownMouth).coerceIn(-1f, 1f)
+
+        val pitchTarget = -pitch.normalize(headPose.pitch)
+        val yawTarget = -yaw.normalize(headPose.yaw)
+        val rollTarget = roll.normalize(headPose.roll)
 
         val leftEyeX = blendShapes.eyeLookOutLeft - blendShapes.eyeLookInLeft
         val rightEyeX = blendShapes.eyeLookInRight - blendShapes.eyeLookOutRight
-        val gazeX = ((leftEyeX + rightEyeX) * 0.5f).takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+        val gazeXTarget = ((leftEyeX + rightEyeX) * 0.5f).coerceIn(-1f, 1f)
         val leftEyeY = blendShapes.eyeLookUpLeft - blendShapes.eyeLookDownLeft
         val rightEyeY = blendShapes.eyeLookUpRight - blendShapes.eyeLookDownRight
-        val gazeY = ((leftEyeY + rightEyeY) * 0.5f).takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+        val gazeYTarget = ((leftEyeY + rightEyeY) * 0.5f).coerceIn(-1f, 1f)
+
+        val pitchValue = smoothPitch.update(pitchTarget, deltaMs)
+        val yawValue = smoothYaw.update(yawTarget, deltaMs)
+        val rollValue = smoothRoll.update(rollTarget, deltaMs)
+        val eyeLeft = smoothEyeLeft.update(eyeLeftTarget, deltaMs)
+        val eyeRight = smoothEyeRight.update(eyeRightTarget, deltaMs)
+        val mouthForm = smoothMouthForm.update(mouthFormTarget, deltaMs)
+        val mouthOpen = smoothMouthOpen.update(mouthOpenTarget, deltaMs)
+        val gazeX = smoothGazeX.update(gazeXTarget, deltaMs)
+        val gazeY = smoothGazeY.update(gazeYTarget, deltaMs)
 
         dispatchToGl {
             JniBridgeJava.nativeAutoBlinkEyes(false)
             JniBridgeJava.nativeProjectManualEyeBall(true)
-            JniBridgeJava.nativeProjectEyeLOpen(filteredLeftEye)
-            JniBridgeJava.nativeProjectEyeROpen(filteredRightEye)
-            JniBridgeJava.nativeProjectMouthOpenY(filteredMouthOpen)
-            JniBridgeJava.nativeProjectMouthForm(filteredMouthForm)
+            JniBridgeJava.nativeProjectEyeLOpen(eyeLeft)
+            JniBridgeJava.nativeProjectEyeROpen(eyeRight)
+            JniBridgeJava.nativeProjectMouthOpenY(mouthOpen)
+            JniBridgeJava.nativeProjectMouthForm(mouthForm)
             JniBridgeJava.nativeModelEulerParameters(pitchValue, yawValue, rollValue)
             JniBridgeJava.nativeProjectEyeBallX(gazeX)
             JniBridgeJava.nativeProjectEyeBallY(gazeY)
@@ -123,9 +164,15 @@ class Live2DAvatarAdapter(
         pitch.reset()
         yaw.reset()
         roll.reset()
-        filteredLeftEye = 1f
-        filteredRightEye = 1f
-        filteredMouthOpen = 0f
-        filteredMouthForm = 0f
+        smoothPitch.reset()
+        smoothYaw.reset()
+        smoothRoll.reset()
+        smoothMouthForm.reset()
+        smoothMouthOpen.reset()
+        smoothEyeLeft.reset()
+        smoothEyeRight.reset()
+        smoothGazeX.reset()
+        smoothGazeY.reset()
+        lastFrameNanos = 0L
     }
 }
