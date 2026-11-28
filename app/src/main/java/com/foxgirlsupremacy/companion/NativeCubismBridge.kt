@@ -35,6 +35,7 @@ object NativeCubismBridge {
     @JvmStatic external fun nativeOnPause()
     @JvmStatic external fun nativeOnStop()
     @JvmStatic external fun nativeOnDestroy()
+    @JvmStatic external fun nativeDetachCurrentThread()
     @JvmStatic external fun nativeOnSurfaceCreated()
     @JvmStatic external fun nativeOnSurfaceChanged(width: Int, height: Int)
     @JvmStatic external fun nativeOnDrawFrame()
