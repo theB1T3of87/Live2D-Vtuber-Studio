@@ -203,7 +203,7 @@ class StudioActivity : AppCompatActivity() {
             setBackgroundColor(Color.rgb(20, 18, 28))
             addView(
                 root,
-                ScrollView.LayoutParams(
+                FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ),
