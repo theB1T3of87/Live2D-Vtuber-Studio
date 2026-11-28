@@ -253,7 +253,7 @@ Agradecemos aos mantenedores e colaboradores desses projetos por disponibilizare
 
 ### Recursos de terceiros
 
-O repositório inclui ou faz referência a recursos de modelos de exemplo Live2D, incluindo o modelo de exemplo Hiyori. Esses recursos não são artes originais deste aplicativo e continuam sujeitos aos termos aplicáveis aos materiais de exemplo da Live2D.
+O aplicativo não inclui a Hiyori como modelo de demonstração. Modelos Live2D importados pelo usuário continuam sujeitos às licenças e condições de uso definidas por seus criadores.
 
 Ao importar um modelo de terceiros, você é responsável por cumprir a licença e as condições de uso definidas pelo criador.
 
