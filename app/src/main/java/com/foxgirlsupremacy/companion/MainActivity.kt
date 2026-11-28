@@ -96,7 +96,7 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     startActivity(Intent(this, StudioActivity::class.java))
                 }
-            }, 400L)
+            }, 1500L)
         }
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
