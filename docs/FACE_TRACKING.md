@@ -1,42 +1,44 @@
-# Face tracking
+# Rastreamento facial
 
-## Active pipeline
+## Mecanismo ativo
 
-`OverlayService.updateFaceTracking()` creates `VirtualFaceCaptureController` when the face-tracking preference is enabled and camera permission is granted. The controller wraps the pinned `PipelineFaceTracker` from the VirtualFaceCapture-MNN submodule.
+`OverlayService.updateFaceTracking()` cria um `VirtualFaceCaptureController` quando a opção de rastreamento facial está ativada e a permissão da câmera foi concedida. O controlador utiliza o `PipelineFaceTracker` fixado no submódulo VirtualFaceCapture-MNN.
 
-The active data path is:
+O caminho ativo dos dados é:
 
-`Camera2 → direct YUV frames → MNN face detection → MNN 478-point landmarks → ARKit-52 blendshapes + calibrated head pose → Live2DAvatarAdapter → JNI → Cubism renderer`
+`Camera2 → quadros YUV diretos → detecção facial MNN → pontos faciais MNN (478 pontos) → formas ARKit-52 + pose da cabeça calibrada → Live2DAvatarAdapter → JNI → renderizador Cubism`
 
-The pipeline owns its Camera2 camera, YUV processing stages, inference workers, calibration and FPS reporting. It is not using the former CameraX / MediaPipe implementation.
+O mecanismo controla sua própria câmera Camera2, as etapas de processamento YUV, os trabalhadores de inferência, a calibração e o cálculo de FPS. Ele não utiliza a antiga implementação CameraX / MediaPipe.
 
-## Signal mapping
+## Associação dos sinais
 
-| VirtualFaceCapture signal | Cubism parameter |
+| Sinal do VirtualFaceCapture | Parâmetro Cubism |
 |---|---|
-| Relative calibrated head pitch / yaw / roll | `ParamAngleX`, `ParamAngleY`, `ParamAngleZ` |
+| Inclinação / rotação relativa e calibrada da cabeça | `ParamAngleX`, `ParamAngleY`, `ParamAngleZ` |
 | `eyeBlinkLeft`, `eyeBlinkRight` | `ParamEyeLOpen`, `ParamEyeROpen` |
 | `eyeLookIn/Out/Up/Down*` | `ParamEyeBallX`, `ParamEyeBallY` |
 | `jawOpen` | `ParamMouthOpenY` |
 | `mouthSmile*`, `mouthFrown*` | `ParamMouthForm` |
 
-`Live2DAvatarAdapter` normalizes the three head-angle axes and dispatches native parameter updates onto the renderer's GL thread. The model must expose the corresponding Cubism parameter IDs for each movement to be visible.
+O `Live2DAvatarAdapter` normaliza os três eixos de rotação da cabeça e encaminha as atualizações dos parâmetros nativos para a thread OpenGL do renderizador. Para que cada movimento seja visível, o modelo precisa disponibilizar os IDs de parâmetros Cubism correspondentes.
 
-## Renderer and lifecycle
+## Renderizador e ciclo de vida
 
-- `VirtualFaceCaptureRenderer` hosts the Live2D renderer from the same pinned reference project.
-- The native `LAppView` is created before Cubism initializes its OpenGL shaders; this avoids the initialization-order issue in the reference demo's activity wrapper.
-- The model is loaded through the reference JNI bridge from the app's `live2d` assets or from imported model files in app-private storage.
-- The same renderer implementation is used by the floating overlay and `StudioActivity`.
-- The Studio preview can start and stop tracking, display FPS and calibration state, recalibrate the neutral pose, and manually test head, eye, mouth and gaze parameters.
-- Frames are processed on-device and are not uploaded. The pinned upstream pipeline currently saves its first input frame in the app-private cache directory for debugging; Android may clear that cache.
+- `VirtualFaceCaptureRenderer` hospeda o renderizador Live2D do mesmo projeto de referência fixado no repositório.
+- A visualização nativa `LAppView` é criada antes que o Cubism inicialize seus shaders OpenGL; isso evita o problema de ordem de inicialização existente no adaptador de atividade da demonstração de referência.
+- O modelo é carregado pela ponte JNI de referência a partir dos recursos `live2d` do aplicativo ou dos arquivos importados para o armazenamento privado.
+- A mesma implementação de renderizador é utilizada pela janela flutuante e pela `StudioActivity`.
+- A prévia do Estúdio pode iniciar e parar o rastreamento, exibir FPS e estado da calibração, recalibrar a pose neutra e testar manualmente os parâmetros da cabeça, dos olhos, da boca e do olhar.
+- Os quadros são processados no próprio dispositivo e não são enviados para servidores. O mecanismo original fixado no repositório salva atualmente o primeiro quadro de entrada no cache privado do aplicativo para depuração; o Android pode limpar esse cache.
+- O Estúdio e a janela flutuante aplicam as mesmas configurações persistidas de suavização e taxa de quadros ao renderizador, mantendo a resposta visual consistente entre os dois modos.
 
-## Validation
+## Validação
 
-The debug APK has passed the GitHub Actions `:app:assembleDebug` build. This confirms Kotlin and native compilation, not device-level behavior. On the target Android phone, still verify:
+O APK de depuração passou pela compilação `:app:assembleDebug` no GitHub Actions. Isso confirma a compilação Kotlin e nativa, mas não confirma o comportamento no dispositivo. No celular Android de destino, ainda é necessário verificar:
 
-1. The selected or imported model appears in Studio and in the floating overlay.
-2. The overlay remains transparent and does not block touches outside the character.
-3. Camera permission, Camera2 startup and MNN inference work on-device.
-4. Head X/Y/Z, eye blinks, gaze, mouth opening and mouth form move the expected model parameters.
-5. Stopping Studio or the overlay releases the camera and native renderer cleanly.
+1. Se o modelo selecionado ou importado aparece no Estúdio e na janela flutuante.
+2. Se a janela flutuante permanece transparente e não bloqueia toques fora do personagem.
+3. Se a permissão da câmera, a inicialização Camera2 e a inferência MNN funcionam no dispositivo.
+4. Se os movimentos X/Y/Z da cabeça, piscadas, direção do olhar, abertura da boca e formato da boca controlam os parâmetros esperados do modelo.
+5. Se sair do Estúdio ou encerrar a janela flutuante libera a câmera e o renderizador nativo corretamente.
+6. Se a suavização e a resposta do rastreamento são equivalentes no Estúdio e na janela flutuante.
