@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioChoices: RadioGroup
     private var selectedAudioMode = ScreenRecordingService.AUDIO_NONE
     private var recording = false
+    private var recordingPending = false
     private var recordingReceiverRegistered = false
     private var studioLaunchReceiver: BroadcastReceiver? = null
     private var studioLaunchPending = false
@@ -84,12 +85,22 @@ class MainActivity : AppCompatActivity() {
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK && result.data != null) {
-                ScreenRecordingService.start(this, result.resultCode, result.data!!, selectedAudioMode)
-                recording = true
-                recordButton.text = "Parar gravação"
-                audioStatus.text = "Gravação em andamento…"
+                recordingPending = true
+                recordButton.isEnabled = false
+                recordButton.text = "Iniciando…"
+                audioStatus.text = "Preparando gravação…"
+                try {
+                    ScreenRecordingService.start(this, result.resultCode, result.data!!, selectedAudioMode)
+                } catch (error: Exception) {
+                    recordingPending = false
+                    recording = false
+                    updateRecordingUi()
+                    audioStatus.text = "Não foi possível iniciar a gravação: ${error.message ?: "erro desconhecido"}"
+                }
             } else {
+                recordingPending = false
                 audioStatus.text = "Permissão de captura de tela não concedida."
+                updateRecordingUi()
             }
         }
 
@@ -102,16 +113,22 @@ class MainActivity : AppCompatActivity() {
     private val recordingReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
+                ScreenRecordingService.ACTION_STARTED -> {
+                    recordingPending = false
+                    recording = true
+                    updateRecordingUi()
+                }
                 ScreenRecordingService.ACTION_ERROR -> {
+                    recordingPending = false
                     recording = false
-                    recordButton.isEnabled = true
-                    recordButton.text = "Iniciar gravação MP4"
+                    recordingPending = false
+                    updateRecordingUi()
                     audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: "Falha na gravação."
                 }
                 ScreenRecordingService.ACTION_SAVED -> {
                     recording = false
-                    recordButton.isEnabled = true
-                    recordButton.text = "Iniciar gravação MP4"
+                    recordingPending = false
+                    updateRecordingUi()
                     val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
                     audioStatus.text = if (warning.isBlank()) "Vídeo salvo na galeria!" else "Vídeo salvo, mas atenção: $warning"
                 }
@@ -166,6 +183,7 @@ class MainActivity : AppCompatActivity() {
         }
         recordButton.setOnClickListener { toggleScreenRecording() }
         val recordingFilter = IntentFilter().apply {
+            addAction(ScreenRecordingService.ACTION_STARTED)
             addAction(ScreenRecordingService.ACTION_ERROR)
             addAction(ScreenRecordingService.ACTION_SAVED)
         }
@@ -218,7 +236,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         syncFromPermissions()
         recording = ScreenRecordingService.isRecording
-        updateRecordingUi()
+        if (!recordingPending) updateRecordingUi()
 
         if (settings.companionEnabled && permissionsGranted()) {
             OverlayService.start(this)
@@ -376,8 +394,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateRecordingUi() {
         if (!::recordButton.isInitialized || !::audioStatus.isInitialized) return
-        recordButton.isEnabled = true
-        recordButton.text = if (recording) "Parar gravação" else "Iniciar gravação MP4"
+        recordButton.isEnabled = !recordingPending
+        recordButton.text = when {
+            recordingPending -> "Iniciando…"
+            recording -> "Parar gravação"
+            else -> "Iniciar gravação MP4"
+        }
         if (recording) audioStatus.text = "Gravação em andamento…"
     }
 
@@ -393,34 +415,75 @@ class MainActivity : AppCompatActivity() {
         importBtn.isEnabled = false
         importBtn.setText(R.string.import_progress)
         Thread {
-            val dest = File(Live2DModels.importRoot(this), id)
+            val root = Live2DModels.importRoot(this)
+            val dest = File(root, id)
+            val staging = File(root, ".${id}_importing")
             try {
-                if (dest.exists()) dest.deleteRecursively()
-                copyTree(tree, dest)
+                root.mkdirs()
+                staging.deleteRecursively()
+                copyTree(tree, staging)
 
-                val model = findFirstModelDir(dest, MAX_IMPORT_DEPTH)
+                val stagedModel = findFirstModelDir(staging, MAX_IMPORT_DEPTH)
+                    ?: throw IllegalArgumentException("A pasta selecionada não contém um arquivo .model3.json.")
+                val relativeModelPath = stagedModel.relativeTo(staging)
+                if (dest.exists() && !dest.deleteRecursively()) {
+                    throw IllegalStateException("Não foi possível substituir a importação anterior.")
+                }
+                if (!staging.renameTo(dest)) {
+                    throw IllegalStateException("Não foi possível finalizar a cópia do modelo.")
+                }
+                val importedModel = File(dest, relativeModelPath.path)
                 runOnUiThread {
                     importBtn.isEnabled = true
                     importBtn.setText(R.string.import_model)
-                    if (model != null) {
-                        settings.modelId = model.name
-                        populateModels()
-                        populateAnimations()
-                        Toast.makeText(this, getString(R.string.import_done, model.name), Toast.LENGTH_LONG).show()
-                    } else {
-                        dest.deleteRecursively()
-                        Toast.makeText(this, R.string.import_invalid, Toast.LENGTH_LONG).show()
-                    }
+                    applyImportedModel(importedModel.name)
+                    Toast.makeText(this, getString(R.string.import_done, importedModel.name), Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                dest.deleteRecursively()
+                staging.deleteRecursively()
                 runOnUiThread {
                     importBtn.isEnabled = true
                     importBtn.setText(R.string.import_model)
-                    Toast.makeText(this, R.string.import_failed, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, e.message ?: getString(R.string.import_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
+    }
+
+    /**
+     * Stop the floating renderer completely before changing the selected model.
+     * Cubism uses process-wide native singletons; rebuilding the overlay while an
+     * import is being selected can otherwise initialize two renderers at once.
+     */
+    private fun applyImportedModel(modelId: String) {
+        val restartOverlay = OverlayService.isRunning
+        val applySelection = {
+            settings.modelId = modelId
+            populateModels()
+            populateAnimations()
+            if (restartOverlay && settings.companionEnabled && permissionsGranted()) {
+                OverlayService.start(this)
+            }
+        }
+
+        if (!restartOverlay) {
+            applySelection()
+            return
+        }
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                runCatching { unregisterReceiver(this) }
+                applySelection()
+            }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(OverlayService.ACTION_STOPPED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        OverlayService.stop(this)
     }
 
     private fun findFirstModelDir(dir: File, depth: Int): File? {
