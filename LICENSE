@@ -22,10 +22,16 @@ SOFTWARE.
 
 ---
 
-This license covers only the application source code in this repository.
-Third-party components retain their own licenses:
+This MIT license applies only to project-authored application code. Files that
+carry their own third-party copyright or license notices are excluded and remain
+under their respective terms.
 
-  * Live2D Cubism SDK for Java — © Live2D Inc. Not included in this repository;
-    download it separately under Live2D's own license terms.
-  * The bundled "Hiyori" model is an official Live2D sample, used under Live2D's
-    sample data terms of use.
+Third-party components and assets used by this project:
+
+  * Live2D Cubism SDK for Native 5 R5 and Live2D sample-framework source:
+    © Live2D Inc.; governed by the applicable Live2D Open Software License
+    Agreement and SDK notices. The SDK is provisioned separately for builds.
+  * The bundled "Hiyori" model and textures are official Live2D sample assets
+    and remain subject to Live2D's sample-data terms.
+  * MediaPipe Tasks Vision and its model-download helper retain their respective
+    Apache License 2.0 terms.
