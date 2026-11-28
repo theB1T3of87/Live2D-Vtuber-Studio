@@ -14,12 +14,14 @@ import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -37,6 +39,7 @@ import kotlin.random.Random
 class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     private lateinit var windowManager: WindowManager
+    private lateinit var displayManager: DisplayManager
     private lateinit var renderer: CharacterRenderer
     private var faceTrackingController: VirtualFaceCaptureController? = null
     private lateinit var settings: Settings
@@ -52,6 +55,18 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private lateinit var params: WindowManager.LayoutParams
 
     private val handler = Handler(Looper.getMainLooper())
+    private var lastScreenSize: Point? = null
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                handler.post { adaptOverlayToDisplay() }
+            }
+        }
+    }
     private var lastTick = 0L
     private var userInteracting = false
     private var spriteWidthPx = 0
@@ -69,7 +84,10 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        displayManager.registerDisplayListener(displayListener, handler)
         settings = Settings(this)
         animMapping = settings.animMapping()
         renderer = createRenderer()
@@ -202,6 +220,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         renderer.setState(CharacterState.IDLE)
 
         val screen = screenSize()
+        lastScreenSize = Point(screen.x, screen.y)
         val startX: Int
         val startY: Int
         when {
@@ -665,8 +684,55 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         }
     }
 
+    /**
+     * Overlay windows are not recreated when another app rotates the display.
+     * Recalculate their bounds and clamp their position whenever the display
+     * dimensions change. The GLSurfaceView itself remains unrotated, so the
+     * Live2D model keeps its normal upright portrait orientation.
+     */
+    private fun adaptOverlayToDisplay() {
+        val view = overlayView ?: return
+        if (!::params.isInitialized) return
+
+        val oldScreen = lastScreenSize ?: screenSize().also { lastScreenSize = Point(it.x, it.y) }
+        val newScreen = screenSize()
+        if (oldScreen.x == newScreen.x && oldScreen.y == newScreen.y) return
+
+        removeSnack()
+        dismissRadialMenu()
+
+        val oldX = params.x
+        val oldY = params.y
+        val normalizedX = if (oldScreen.x > 0) oldX.toFloat() / oldScreen.x else 0.5f
+        val normalizedY = if (oldScreen.y > 0) oldY.toFloat() / oldScreen.y else 0.5f
+
+        if (petModeActive) {
+            params.width = (newScreen.x * PET_SCREEN_FRACTION).toInt().coerceAtLeast(1)
+            params.height = (params.width * PORTRAIT_RATIO).toInt().coerceAtLeast(1)
+        } else {
+            params.width = spriteWidthPx
+            params.height = spriteHeightPx
+        }
+
+        val maxX = (newScreen.x - params.width).coerceAtLeast(0)
+        val maxY = (newScreen.y - params.height).coerceAtLeast(0)
+        params.x = (normalizedX * newScreen.x).toInt().coerceIn(0, maxX)
+        params.y = (normalizedY * newScreen.y).toInt().coerceIn(0, maxY)
+
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.e("OverlayService", "Could not adapt overlay to display rotation", it) }
+
+        controller.screenWidth = newScreen.x
+        controller.spriteSize = params.width
+        controller.placeAt(params.x, params.y)
+        if (!petModeActive) userInteracting = false
+        settings.savePosition(params.x, params.y)
+        lastScreenSize = Point(newScreen.x, newScreen.y)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        if (::displayManager.isInitialized) displayManager.unregisterDisplayListener(displayListener)
         settings.unregisterListener(this)
         faceTrackingController?.stop()
         faceTrackingController = null
@@ -678,11 +744,17 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         renderer.dispose()
         overlayView?.let { windowManager.removeView(it) }
         overlayView = null
+        isRunning = false
+        sendBroadcast(Intent(ACTION_STOPPED).setPackage(packageName))
         super.onDestroy()
     }
 
 
     companion object {
+        const val ACTION_STOPPED = "com.foxgirlsupremacy.companion.action.OVERLAY_STOPPED"
+        @Volatile var isRunning: Boolean = false
+            private set
+
         private const val CHANNEL_ID = "vtuber_overlay"
         private const val NOTIF_ID = 1
         private const val TOUCH_SLOP = 12f

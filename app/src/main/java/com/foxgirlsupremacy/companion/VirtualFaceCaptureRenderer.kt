@@ -32,6 +32,8 @@ class VirtualFaceCaptureRenderer(
     private var surface: GLSurfaceView? = null
     private val disposed = AtomicBoolean(false)
     private var scale = 1f
+    @Volatile private var targetRenderFps = 60
+    private var lastRenderFrameNanos = 0L
     private var animationsEnabled = true
     @Volatile private var faceTrackingActive = false
     @Volatile private var nativeStarted = false
@@ -87,6 +89,10 @@ class VirtualFaceCaptureRenderer(
                 }
 
                 override fun onDrawFrame(gl: GL10?) {
+                    val now = System.nanoTime()
+                    val frameIntervalNanos = 1_000_000_000L / targetRenderFps.coerceIn(30, 60)
+                    if (lastRenderFrameNanos != 0L && now - lastRenderFrameNanos < frameIntervalNanos) return
+                    lastRenderFrameNanos = now
                     runCatching { JniBridgeJava.nativeOnDrawFrame() }
                         .onFailure { Log.e(TAG, "Cubism frame render failed", it) }
                 }
@@ -101,6 +107,15 @@ class VirtualFaceCaptureRenderer(
     }
 
     fun recalibrateAdapter() = avatarAdapter.reset()
+
+    fun setTargetRenderFps(fps: Int) {
+        targetRenderFps = fps.coerceIn(30, 60)
+        lastRenderFrameNanos = 0L
+    }
+
+    fun setTrackingSmoothing(amount: Float) {
+        avatarAdapter.setSmoothing(amount)
+    }
 
     fun setFaceTrackingActive(active: Boolean) {
         faceTrackingActive = active

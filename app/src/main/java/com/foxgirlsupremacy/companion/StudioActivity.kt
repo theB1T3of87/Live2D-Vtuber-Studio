@@ -82,7 +82,7 @@ class StudioActivity : AppCompatActivity() {
             preview,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(280),
+                dp(if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 170 else 280),
             ),
         )
 
@@ -162,17 +162,26 @@ class StudioActivity : AppCompatActivity() {
         actions.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(actions)
 
-        val parameterScroll = ScrollView(this)
         val parameterPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
         }
-        parameterScroll.addView(parameterPanel)
         root.addView(
-            parameterScroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+            parameterPanel,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
         )
 
+        addParameter(parameterPanel, "FPS máximo do render", 30f, 60f, settings.studioRenderFps.toFloat()) {
+            settings.studioRenderFps = it.toInt()
+            renderer.setTargetRenderFps(it.toInt())
+        }
+        addParameter(parameterPanel, "Suavização facial", 0f, 1f, settings.trackingSmoothing) {
+            settings.trackingSmoothing = it
+            renderer.setTrackingSmoothing(it)
+        }
         addParameter(parameterPanel, "Ângulo X", -1f, 1f, angleX) { angleX = it }
         addParameter(parameterPanel, "Ângulo Y", -1f, 1f, angleY) { angleY = it }
         addParameter(parameterPanel, "Ângulo Z", -1f, 1f, angleZ) { angleZ = it }
@@ -183,7 +192,24 @@ class StudioActivity : AppCompatActivity() {
         addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
         addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
 
-        setContentView(root)
+        renderer.setTargetRenderFps(settings.studioRenderFps)
+        renderer.setTrackingSmoothing(settings.trackingSmoothing)
+
+        // One page-level scroll container keeps the header, preview, action
+        // buttons and parameter controls reachable in landscape orientation.
+        val pageScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(Color.rgb(20, 18, 28))
+            addView(
+                root,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        setContentView(pageScroll)
     }
 
     private fun addParameter(

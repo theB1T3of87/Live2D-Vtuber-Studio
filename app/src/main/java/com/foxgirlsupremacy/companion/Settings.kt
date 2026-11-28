@@ -24,6 +24,14 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_ANIMATIONS, true)
         set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
 
+    var studioRenderFps: Int
+        get() = prefs.getInt(KEY_STUDIO_RENDER_FPS, 60).coerceIn(30, 60)
+        set(value) = prefs.edit().putInt(KEY_STUDIO_RENDER_FPS, value.coerceIn(30, 60)).apply()
+
+    var trackingSmoothing: Float
+        get() = prefs.getFloat(KEY_TRACKING_SMOOTHING, 0.5f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat(KEY_TRACKING_SMOOTHING, value.coerceIn(0f, 1f)).apply()
+
     var faceTrackingEnabled: Boolean
         get() = prefs.getBoolean(KEY_FACE_TRACKING, false)
         set(value) = prefs.edit().putBoolean(KEY_FACE_TRACKING, value).apply()
@@ -73,6 +81,8 @@ class Settings(context: Context) {
         const val KEY_ANIMATIONS = "animations_enabled"
         const val KEY_WANDER = "wander_enabled"
         const val KEY_FACE_TRACKING = "face_tracking_enabled"
+        private const val KEY_STUDIO_RENDER_FPS = "studio_render_fps"
+        private const val KEY_TRACKING_SMOOTHING = "tracking_smoothing"
         const val KEY_MODEL = "model_id"
         const val KEY_MENU_COLOR = "menu_color"
         const val KEY_POS_X = "pos_x"
