@@ -84,13 +84,26 @@ class Live2DAvatarAdapter(
     private val smoothRoll = SmoothValue(72f)
 
     private val smoothMouthForm = SmoothValue(48f)
-    private val smoothMouthOpen = SmoothValue(34f)
+    private val smoothMouthOpen = SmoothValue(72f)
     private val smoothEyeLeft = SmoothValue(36f)
     private val smoothEyeRight = SmoothValue(36f)
     private val smoothGazeX = SmoothValue(52f)
     private val smoothGazeY = SmoothValue(52f)
 
     private var lastFrameNanos = 0L
+
+    // Reject implausible one-frame pose jumps before normalization. The upstream
+    // landmark pipeline can briefly reuse a stale face box and emit a bad pose.
+    private var lastPitchRaw = 0f
+    private var lastYawRaw = 0f
+    private var lastRollRaw = 0f
+    private var hasStablePose = false
+
+    // Jaw tracking uses hysteresis + a short confirmation window so a single
+    // noisy ARKit sample cannot make a closed mouth pop open.
+    private var mouthIsOpen = false
+    private var mouthOpenConfirmFrames = 0
+    private var mouthClosedConfirmFrames = 0
 
     // Keep only the newest face sample while the GL thread is busy.
     // Camera inference can run faster than Cubism rendering; queueing every
@@ -132,6 +145,24 @@ class Live2DAvatarAdapter(
             else ((now - lastFrameNanos) / 1_000_000f).coerceIn(1f, 100f)
         lastFrameNanos = now
 
+        // Never let NaN/Infinity or corrupt camera output reach JNI.
+        if (!headPose.pitch.isFinite() || !headPose.yaw.isFinite() ||
+            !headPose.roll.isFinite() || !blendShapes.jawOpen.isFinite()
+        ) return
+
+        fun limitStep(target: Float, previous: Float): Float {
+            val maxStep = (deltaMs * 0.14f).coerceAtLeast(0.8f) // 140 deg/sec
+            return previous + (target - previous).coerceIn(-maxStep, maxStep)
+        }
+
+        val stablePitch = if (!hasStablePose) headPose.pitch else limitStep(headPose.pitch, lastPitchRaw)
+        val stableYaw = if (!hasStablePose) headPose.yaw else limitStep(headPose.yaw, lastYawRaw)
+        val stableRoll = if (!hasStablePose) headPose.roll else limitStep(headPose.roll, lastRollRaw)
+        lastPitchRaw = stablePitch
+        lastYawRaw = stableYaw
+        lastRollRaw = stableRoll
+        hasStablePose = true
+
         // Preserve blink tracking, while adding the natural eye narrowing
         // associated with a smile. The current JNI bridge exposes eye-open
         // controls rather than independent ParamEyeLSmile/ParamEyeRSmile IDs.
@@ -154,8 +185,23 @@ class Live2DAvatarAdapter(
         // The tracker can report tiny jaw values while the mouth is closed.
         // Ignore that sensor noise, then preserve the full expressive range.
         val rawMouthOpen = blendShapes.jawOpen.coerceIn(0f, 1f)
-        val mouthOpenTarget = if (rawMouthOpen < 0.055f) 0f
-            else ((rawMouthOpen - 0.055f) / 0.945f).coerceIn(0f, 1f)
+        if (!mouthIsOpen) {
+            mouthClosedConfirmFrames = 0
+            mouthOpenConfirmFrames = if (rawMouthOpen >= 0.16f) mouthOpenConfirmFrames + 1 else 0
+            if (mouthOpenConfirmFrames >= 2) {
+                mouthIsOpen = true
+                mouthOpenConfirmFrames = 0
+            }
+        } else {
+            mouthOpenConfirmFrames = 0
+            mouthClosedConfirmFrames = if (rawMouthOpen <= 0.095f) mouthClosedConfirmFrames + 1 else 0
+            if (mouthClosedConfirmFrames >= 2) {
+                mouthIsOpen = false
+                mouthClosedConfirmFrames = 0
+            }
+        }
+        val mouthOpenTarget = if (!mouthIsOpen) 0f
+            else ((rawMouthOpen - 0.095f) / 0.905f).coerceIn(0f, 1f)
 
         // Positive smile drives the mouth-form parameter; frown remains
         // negative. Jaw opening stays on its own independent parameter.
@@ -172,12 +218,12 @@ class Live2DAvatarAdapter(
         // Small pose fluctuations around the neutral position are camera
         // noise, not intentional movement. A compact dead zone removes jitter.
         fun stabilizedAngle(value: Float): Float =
-            if (kotlin.math.abs(value) < 0.9f) 0f
-            else value - kotlin.math.sign(value) * 0.9f
+            if (kotlin.math.abs(value) < 1.6f) 0f
+            else value - kotlin.math.sign(value) * 1.6f
 
-        val pitchTarget = -pitch.normalize(stabilizedAngle(headPose.pitch))
-        val yawTarget = -yaw.normalize(stabilizedAngle(headPose.yaw))
-        val rollTarget = roll.normalize(stabilizedAngle(headPose.roll))
+        val pitchTarget = -pitch.normalize(stabilizedAngle(stablePitch))
+        val yawTarget = -yaw.normalize(stabilizedAngle(stableYaw))
+        val rollTarget = roll.normalize(stabilizedAngle(stableRoll))
 
         val leftEyeX = blendShapes.eyeLookOutLeft - blendShapes.eyeLookInLeft
         val rightEyeX = blendShapes.eyeLookInRight - blendShapes.eyeLookOutRight
@@ -245,5 +291,12 @@ class Live2DAvatarAdapter(
         smoothGazeX.reset()
         smoothGazeY.reset()
         lastFrameNanos = 0L
+        lastPitchRaw = 0f
+        lastYawRaw = 0f
+        lastRollRaw = 0f
+        hasStablePose = false
+        mouthIsOpen = false
+        mouthOpenConfirmFrames = 0
+        mouthClosedConfirmFrames = 0
     }
 }

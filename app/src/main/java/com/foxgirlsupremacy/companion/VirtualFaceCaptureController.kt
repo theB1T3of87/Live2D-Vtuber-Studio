@@ -9,6 +9,7 @@ import com.example.commondata.HeadPoseData
 import com.facecapture.sdk.PipelineFaceTracker
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Lifecycle wrapper around the pinned VirtualFaceCapture PipelineFaceTracker.
@@ -30,6 +31,11 @@ class VirtualFaceCaptureController(
     private val initialized = AtomicBoolean(false)
     private val faceReported = AtomicBoolean(false)
     private val calibrationReported = AtomicBoolean(false)
+    private val lastDeliveredFrameId = AtomicLong(-1L)
+
+    // Landmark presence below this value is too unreliable to drive an avatar.
+    // Keep the last good pose rather than applying a guessed face/pose.
+    private val minimumPresenceScore = 0.72f
 
     fun start() {
         if (stopped.get()) return
@@ -46,12 +52,17 @@ class VirtualFaceCaptureController(
                 }
                 initialized.set(true)
 
-                tracker.onFaceCaptureFrame = { blendShapes, headPose ->
-                    if (!stopped.get()) {
-                        onFrame(blendShapes, headPose)
-                        if (faceReported.compareAndSet(false, true)) {
-                            main.post { if (!stopped.get()) onStatus("Rosto detectado") }
-                        }
+                // The SDK emits callbacks from independent coroutines, so
+                // delivery order is not guaranteed. Use the atomic full-frame
+                // result and discard stale/out-of-order or low-confidence frames.
+                tracker.onFaceCaptureResult = { result ->
+                    if (stopped.get()) return@onFaceCaptureResult
+                    if (result.frameId <= lastDeliveredFrameId.get()) return@onFaceCaptureResult
+                    if (result.presenceScore < minimumPresenceScore) return@onFaceCaptureResult
+                    lastDeliveredFrameId.set(result.frameId)
+                    onFrame(result.blendShapes, result.relativeHeadPose)
+                    if (faceReported.compareAndSet(false, true)) {
+                        main.post { if (!stopped.get()) onStatus("Rosto detectado") }
                     }
                 }
                 tracker.onFpsUpdate = { fps ->
@@ -92,6 +103,7 @@ class VirtualFaceCaptureController(
 
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
+        lastDeliveredFrameId.set(-1L)
         if (initialized.get()) {
             runCatching { tracker.stop() }
                 .onFailure { Log.e(TAG, "Could not stop VirtualFaceCapture camera immediately", it) }
