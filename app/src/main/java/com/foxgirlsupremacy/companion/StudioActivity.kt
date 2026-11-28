@@ -18,9 +18,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 /**
- * Dedicated Live2D studio: previews the selected model, starts/stops the
- * VirtualFaceCapture camera pipeline, exposes live FPS/calibration state and
- * provides direct Cubism parameter controls for model validation.
+ * Estúdio Live2D: pré-visualiza o modelo selecionado e controla o
+ * rastreamento facial, exibe FPS e estado da calibração e oferece
+ * controles diretos dos parâmetros Cubism para validar o modelo.
  */
 class StudioActivity : AppCompatActivity() {
     private lateinit var renderer: VirtualFaceCaptureRenderer
@@ -98,7 +98,7 @@ class StudioActivity : AppCompatActivity() {
             },
             onError = {
                 runOnUiThread {
-                    statusText.text = "Falha ao carregar o modelo. Confira os arquivos importados."
+                    statusText.text = "Não foi possível carregar o modelo. Confira os arquivos importados."
                 }
             },
         )
@@ -123,7 +123,7 @@ class StudioActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         fpsText = TextView(this).apply {
-            text = "Tracking: — FPS"
+            text = "Rastreamento: — FPS"
             textSize = 14f
             setTextColor(Color.CYAN)
         }
@@ -173,7 +173,7 @@ class StudioActivity : AppCompatActivity() {
             ),
         )
 
-        addParameter(parameterPanel, "FPS máximo do render", 30f, 60f, settings.studioRenderFps.toFloat()) {
+        addParameter(parameterPanel, "FPS máximo da renderização", 30f, 60f, settings.studioRenderFps.toFloat()) {
             settings.studioRenderFps = it.toInt()
             renderer.setTargetRenderFps(it.toInt())
         }
@@ -186,7 +186,7 @@ class StudioActivity : AppCompatActivity() {
         addParameter(parameterPanel, "Ângulo Z", -1f, 1f, angleZ) { angleZ = it }
         addParameter(parameterPanel, "Olho esquerdo", 0f, 1f, eyeLeft) { eyeLeft = it }
         addParameter(parameterPanel, "Olho direito", 0f, 1f, eyeRight) { eyeRight = it }
-        addParameter(parameterPanel, "Forma da boca", -1f, 1f, mouthForm) { mouthForm = it }
+        addParameter(parameterPanel, "Formato da boca", -1f, 1f, mouthForm) { mouthForm = it }
         addParameter(parameterPanel, "Abertura da boca", 0f, 1f, mouthOpen) { mouthOpen = it }
         addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
         addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
@@ -261,14 +261,14 @@ class StudioActivity : AppCompatActivity() {
         tracking = true
         trackingButton.text = "Parar rastreamento"
         renderer.setFaceTrackingActive(true)
-        statusText.text = "Iniciando VirtualFaceCapture…"
+        statusText.text = "Iniciando rastreamento facial…"
         tracker = VirtualFaceCaptureController(
             context = this,
             onFrame = { blendShapes, headPose ->
                 renderer.onFaceCaptureFrame(blendShapes, headPose)
             },
             onStatus = { message -> statusText.text = message },
-            onFps = { fps -> fpsText.text = "Tracking: ${"%.1f".format(fps)} FPS" },
+            onFps = { fps -> fpsText.text = "Rastreamento: ${"%.1f".format(fps)} FPS" },
             onCalibration = { calibrating ->
                 calibrationText.text = if (calibrating) "Calibração: em andamento" else "Calibração: pronta"
             },
