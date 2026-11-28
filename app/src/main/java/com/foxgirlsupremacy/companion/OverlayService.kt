@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -252,9 +253,22 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun createRenderer(): CharacterRenderer {
         val entry = Live2DModels.resolve(this, settings.modelId)
             ?: return PlaceholderRenderer()
-        return Live2DOverlayRenderer(this, entry.dir, entry.jsonFile) {
-            handler.post { markOverlayReady() }
-        }
+        return Live2DOverlayRenderer(
+            this,
+            entry.dir,
+            entry.jsonFile,
+            onReady = { handler.post { markOverlayReady() } },
+            onError = { handler.post { markOverlayFailed() } },
+        )
+    }
+
+    private fun markOverlayFailed() {
+        hideLoading()
+        Toast.makeText(
+            this,
+            "Não foi possível carregar o modelo. Verifique o model3.json, o .moc3 e as texturas PNG.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     private fun markOverlayReady() {
