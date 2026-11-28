@@ -65,6 +65,12 @@ class Settings(context: Context) {
 
     fun animMapping(): AnimMapping = AnimMapping(prefs, modelId)
 
+    /** Apply the Studio's shared render/tracking configuration to any renderer. */
+    fun applyStudioConfiguration(renderer: VirtualFaceCaptureRenderer) {
+        renderer.setTargetRenderFps(studioRenderFps)
+        renderer.setTrackingSmoothing(trackingSmoothing)
+    }
+
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -81,8 +87,8 @@ class Settings(context: Context) {
         const val KEY_ANIMATIONS = "animations_enabled"
         const val KEY_WANDER = "wander_enabled"
         const val KEY_FACE_TRACKING = "face_tracking_enabled"
-        private const val KEY_STUDIO_RENDER_FPS = "studio_render_fps"
-        private const val KEY_TRACKING_SMOOTHING = "tracking_smoothing"
+        const val KEY_STUDIO_RENDER_FPS = "studio_render_fps"
+        const val KEY_TRACKING_SMOOTHING = "tracking_smoothing"
         const val KEY_MODEL = "model_id"
         const val KEY_MENU_COLOR = "menu_color"
         const val KEY_POS_X = "pos_x"
