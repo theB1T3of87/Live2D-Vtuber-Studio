@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
+import android.media.audiofx.AcousticEchoCanceler
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -43,6 +44,7 @@ internal class PlaybackAudioCapture(
     private fun captureLoop() {
         var playback: AudioRecord? = null
         var microphone: AudioRecord? = null
+        var echoCanceler: AcousticEchoCanceler? = null
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
         val sampleRate = 44100
@@ -95,6 +97,18 @@ internal class PlaybackAudioCapture(
 
             playback?.startRecording()
             microphone?.startRecording()
+            // When mixing speaker playback with the microphone, cancel the
+            // speaker signal from the mic path so it is not recorded twice
+            // with an acoustic delay (the common "echo" heard in mixed mode).
+            if (playback != null && microphone != null &&
+                AcousticEchoCanceler.isAvailable()
+            ) {
+                echoCanceler = runCatching {
+                    AcousticEchoCanceler.create(microphone.audioSessionId)?.apply {
+                        enabled = true
+                    }
+                }.getOrNull()
+            }
             val playbackBuffer = ShortArray(samplesPerChunk * channels)
             val micBuffer = ShortArray(samplesPerChunk * channels)
             val mixBuffer = ShortArray(samplesPerChunk * channels)
@@ -154,6 +168,8 @@ internal class PlaybackAudioCapture(
             try { playback?.stop() } catch (_: Throwable) { }
             try { microphone?.stop() } catch (_: Throwable) { }
             try { playback?.release() } catch (_: Throwable) { }
+            try { echoCanceler?.enabled = false } catch (_: Throwable) { }
+            try { echoCanceler?.release() } catch (_: Throwable) { }
             try { microphone?.release() } catch (_: Throwable) { }
             try { encoder?.stop() } catch (_: Throwable) { }
             try { encoder?.release() } catch (_: Throwable) { }
