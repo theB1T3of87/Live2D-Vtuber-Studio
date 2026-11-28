@@ -32,6 +32,7 @@ class VirtualFaceCaptureController(
     private val faceReported = AtomicBoolean(false)
     private val calibrationReported = AtomicBoolean(false)
     private val lastDeliveredFrameId = AtomicLong(-1L)
+    private val frameDeliveryLock = Any()
 
     // Landmark presence below this value is too unreliable to drive an avatar.
     // Keep the last good pose rather than applying a guessed face/pose.
@@ -56,13 +57,22 @@ class VirtualFaceCaptureController(
                 // delivery order is not guaranteed. Use the atomic full-frame
                 // result and discard stale/out-of-order or low-confidence frames.
                 tracker.onFaceCaptureResult = { result ->
-                    if (stopped.get()) return@onFaceCaptureResult
-                    if (result.frameId <= lastDeliveredFrameId.get()) return@onFaceCaptureResult
-                    if (result.presenceScore < minimumPresenceScore) return@onFaceCaptureResult
-                    lastDeliveredFrameId.set(result.frameId)
-                    onFrame(result.blendShapes, result.relativeHeadPose)
-                    if (faceReported.compareAndSet(false, true)) {
-                        main.post { if (!stopped.get()) onStatus("Rosto detectado") }
+                    val shouldDeliver = synchronized(frameDeliveryLock) {
+                        if (stopped.get() ||
+                            result.frameId <= lastDeliveredFrameId.get() ||
+                            result.presenceScore < minimumPresenceScore
+                        ) {
+                            false
+                        } else {
+                            lastDeliveredFrameId.set(result.frameId)
+                            true
+                        }
+                    }
+                    if (shouldDeliver) {
+                        onFrame(result.blendShapes, result.relativeHeadPose)
+                        if (faceReported.compareAndSet(false, true)) {
+                            main.post { if (!stopped.get()) onStatus("Rosto detectado") }
+                        }
                     }
                 }
                 tracker.onFpsUpdate = { fps ->
