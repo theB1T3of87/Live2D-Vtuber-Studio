@@ -29,7 +29,7 @@ The pipeline owns its Camera2 camera, YUV processing stages, inference workers, 
 - The model is loaded through the reference JNI bridge from the app's `live2d` assets or from imported model files in app-private storage.
 - The same renderer implementation is used by the floating overlay and `StudioActivity`.
 - The Studio preview can start and stop tracking, display FPS and calibration state, recalibrate the neutral pose, and manually test head, eye, mouth and gaze parameters.
-- Camera frames are processed locally and are not saved or uploaded by the app.
+- Frames are processed on-device and are not uploaded. The pinned upstream pipeline currently saves its first input frame in the app-private cache directory for debugging; Android may clear that cache.
 
 ## Validation
 
