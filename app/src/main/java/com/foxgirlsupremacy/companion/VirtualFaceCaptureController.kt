@@ -28,6 +28,8 @@ class VirtualFaceCaptureController(
     private val tracker = PipelineFaceTracker(appContext)
     private val stopped = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
+    private val faceReported = AtomicBoolean(false)
+    private val calibrationReported = AtomicBoolean(false)
 
     fun start() {
         if (stopped.get()) return
@@ -47,7 +49,9 @@ class VirtualFaceCaptureController(
                 tracker.onFaceCaptureFrame = { blendShapes, headPose ->
                     if (!stopped.get()) {
                         onFrame(blendShapes, headPose)
-                        main.post { onStatus("Rosto detectado") }
+                        if (faceReported.compareAndSet(false, true)) {
+                            main.post { if (!stopped.get()) onStatus("Rosto detectado") }
+                        }
                     }
                 }
                 tracker.onFpsUpdate = { fps ->
@@ -56,7 +60,11 @@ class VirtualFaceCaptureController(
                 tracker.onCalibrationStatusUpdate = { calibrating ->
                     if (!stopped.get()) main.post {
                         onCalibration(calibrating)
-                        if (calibrating) onStatus("Calibrando posição neutra…")
+                        if (calibrating && calibrationReported.compareAndSet(false, true)) {
+                            onStatus("Calibrando posição neutra…")
+                        } else if (!calibrating && calibrationReported.getAndSet(false)) {
+                            onStatus("Calibração concluída")
+                        }
                     }
                 }
 
