@@ -29,6 +29,7 @@ class VirtualFaceCaptureRenderer(
     private val disposed = AtomicBoolean(false)
     private var scale = 1f
     private var animationsEnabled = true
+    @Volatile private var faceTrackingActive = false
     private val avatarAdapter = Live2DAvatarAdapter(::postNative)
 
     override fun createView(context: Context): View {
@@ -54,12 +55,12 @@ class VirtualFaceCaptureRenderer(
             setZOrderOnTop(true)
             setRenderer(GLRenderer())
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-            surface = this
+            this@VirtualFaceCaptureRenderer.surface = this
 
             queueEvent {
                 try {
                     JniBridgeJava.nativeOnStart()
-                    JniBridgeJava.nativeAutoBlinkEyes(!animationsEnabled)
+                    JniBridgeJava.nativeAutoBlinkEyes(animationsEnabled && !faceTrackingActive)
                     JniBridgeJava.nativeProjectManualEyeBall(true)
                     JniBridgeJava.nativeBreath(animationsEnabled)
                     JniBridgeJava.nativeProjectScale(scale)
@@ -76,6 +77,14 @@ class VirtualFaceCaptureRenderer(
     }
 
     fun recalibrateAdapter() = avatarAdapter.reset()
+
+    fun setFaceTrackingActive(active: Boolean) {
+        faceTrackingActive = active
+        postNative {
+            JniBridgeJava.nativeProjectManualEyeBall(active)
+            JniBridgeJava.nativeAutoBlinkEyes(!active && animationsEnabled)
+        }
+    }
 
     fun setManualParameters(
         angleX: Float,
@@ -124,7 +133,7 @@ class VirtualFaceCaptureRenderer(
         animationsEnabled = enabled
         postNative {
             JniBridgeJava.nativeBreath(enabled)
-            if (!enabled) JniBridgeJava.nativeAutoBlinkEyes(false)
+            JniBridgeJava.nativeAutoBlinkEyes(enabled && !faceTrackingActive)
         }
     }
 
