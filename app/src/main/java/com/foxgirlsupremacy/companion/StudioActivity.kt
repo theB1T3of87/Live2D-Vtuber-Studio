@@ -73,7 +73,7 @@ class StudioActivity : AppCompatActivity() {
             setPadding(dp(16), dp(12), dp(16), dp(24))
             setBackgroundColor(Color.rgb(20, 18, 28))
         }
-        rootScroll.addView(root, ScrollView.LayoutParams(
+        rootScroll.addView(root, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ))
