@@ -205,6 +205,8 @@ class Live2DRenderer(
                     runCatching { NativeCubismBridge.nativeOnStop() }
                     runCatching { NativeCubismBridge.nativeOnDestroy() }
                 }
+                // Balance AttachCurrentThread() used by JNI asset callbacks.
+                runCatching { NativeCubismBridge.nativeDetachCurrentThread() }
                 releaseEgl()
             }
         }
