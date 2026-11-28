@@ -70,25 +70,52 @@ class Live2DRenderer(
 
     private class NativeTextureView(context: Context, private val onReady: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
         private var renderThread: NativeRenderThread? = null
+        private val pendingCommands = ConcurrentLinkedQueue<() -> Unit>()
+        private val threadLock = Any()
 
         init {
             isOpaque = false
             surfaceTextureListener = this
         }
 
-        fun postNative(action: () -> Unit) { renderThread?.post(action) }
-        fun stop() { renderThread?.shutdown(); renderThread = null }
+        fun postNative(action: () -> Unit) {
+            synchronized(threadLock) {
+                val activeThread = renderThread
+                if (activeThread == null) pendingCommands.add(action) else activeThread.post(action)
+            }
+        }
+
+        fun stop() {
+            val activeThread = synchronized(threadLock) {
+                val current = renderThread
+                renderThread = null
+                pendingCommands.clear()
+                current
+            }
+            activeThread?.shutdown()
+        }
 
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-            renderThread = NativeRenderThread(surface, width, height, onReady).also { it.start() }
+            val newThread = NativeRenderThread(surface, width, height, onReady)
+            synchronized(threadLock) {
+                renderThread = newThread
+                while (true) {
+                    val command = pendingCommands.poll() ?: break
+                    newThread.post(command)
+                }
+            }
+            newThread.start()
         }
+
         override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-            renderThread?.resize(width, height)
+            synchronized(threadLock) { renderThread }?.resize(width, height)
         }
+
         override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
             stop()
             return true
         }
+
         override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
     }
 
@@ -119,17 +146,20 @@ class Live2DRenderer(
         }
 
         override fun run() {
-            if (!initEgl()) { releaseEgl(); return }
+            if (!initEgl()) {
+                Log.e(RENDER_TAG, "EGL initialization failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                releaseEgl()
+                return
+            }
+
+            var nativeStarted = false
             try {
                 NativeCubismBridge.nativeOnStart()
+                nativeStarted = true
                 NativeCubismBridge.nativeOnSurfaceCreated()
                 NativeCubismBridge.nativeOnSurfaceChanged(targetWidth, targetHeight)
                 onReady()
-                // Pace against an absolute deadline. Sleeping 16 ms AFTER drawing
-                // added the full render/swap cost to every frame (e.g. 12 ms render +
-                // 16 ms sleep capped the renderer near 36 FPS). This loop only waits
-                // for the remainder of the 60 Hz budget and never adds a fixed delay
-                // on top of GPU work or eglSwapBuffers' own vsync wait.
+
                 var nextFrameNs = System.nanoTime()
                 var fpsWindowStartNs = nextFrameNs
                 var framesInWindow = 0
@@ -137,12 +167,14 @@ class Live2DRenderer(
                 while (running) {
                     val frameStartNs = System.nanoTime()
                     while (true) (commands.poll() ?: break).invoke()
-                    if (resizePending) {
+                    if (resizePending && targetWidth > 0 && targetHeight > 0) {
                         NativeCubismBridge.nativeOnSurfaceChanged(targetWidth, targetHeight)
                         resizePending = false
                     }
                     NativeCubismBridge.nativeOnDrawFrame()
-                    EGL14.eglSwapBuffers(display, eglSurface)
+                    if (!EGL14.eglSwapBuffers(display, eglSurface)) {
+                        throw IllegalStateException("eglSwapBuffers failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                    }
                     val frameEndNs = System.nanoTime()
 
                     framesInWindow++
@@ -162,16 +194,17 @@ class Live2DRenderer(
                     if (remainingNs > 0L) {
                         LockSupport.parkNanos(remainingNs)
                     } else if (-remainingNs >= FRAME_INTERVAL_NS) {
-                        // Do not accumulate timing debt after a slow frame.
                         nextFrameNs = System.nanoTime()
                     }
                     if (Thread.interrupted() && !running) break
                 }
-            } catch (_: Throwable) {
-                // Keep renderer failures isolated from the foreground overlay service.
+            } catch (error: Throwable) {
+                Log.e(RENDER_TAG, "Native Cubism render thread failed", error)
             } finally {
-                runCatching { NativeCubismBridge.nativeOnStop() }
-                runCatching { NativeCubismBridge.nativeOnDestroy() }
+                if (nativeStarted) {
+                    runCatching { NativeCubismBridge.nativeOnStop() }
+                    runCatching { NativeCubismBridge.nativeOnDestroy() }
+                }
                 releaseEgl()
             }
         }
