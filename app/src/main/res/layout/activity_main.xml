@@ -325,7 +325,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:layout_marginTop="4dp"
-                        android:text="Estúdio / Preview"
+                        android:text="Estúdio / Prévia"
                         app:icon="@android:drawable/ic_media_play" />
                 </LinearLayout>
             </LinearLayout>
