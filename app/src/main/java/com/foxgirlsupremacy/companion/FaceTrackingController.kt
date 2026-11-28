@@ -69,9 +69,10 @@ class FaceTrackingController(
     }
 
     fun start() {
-        if (stopped || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+        if (stopped) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             reportStatus("Permissão da câmera ausente")
-            publishTracking(null)
+            disableTracking()
             return
         }
 
@@ -115,7 +116,7 @@ class FaceTrackingController(
                         Log.e(TAG, "Face Landmarker failed", error)
                         reportStatus("Erro no reconhecimento: ${error.javaClass.simpleName}")
                         inferenceInFlight.set(false)
-                        if (!stopped) publishTracking(null)
+                        disableTracking()
                     }
                     .build()
 
@@ -169,13 +170,13 @@ class FaceTrackingController(
                     } catch (error: Exception) {
                         Log.e(TAG, "Could not bind front camera", error)
                         reportStatus("Falha ao iniciar câmera: ${error.javaClass.simpleName}")
-                        publishTracking(null)
+                        disableTracking()
                     }
                 }, mainExecutor)
             } catch (error: Exception) {
                 Log.e(TAG, "Could not initialize Face Landmarker", error)
                 reportStatus("Falha no MediaPipe: ${error.javaClass.simpleName}")
-                mainExecutor.execute { if (!stopped) publishTracking(null) }
+                disableTracking()
             }
         }
     }
@@ -232,6 +233,12 @@ class FaceTrackingController(
         neutralHeadRotation = null
         neutralLandmarkRotation = null
         onTracking(null)
+    }
+
+    private fun disableTracking() {
+        smoothedTrackingData = null
+        lastFaceAtMs = 0L
+        if (!stopped) mainExecutor.execute { if (!stopped) onTracking(null) }
     }
 
     /** Log the actual MediaPipe result cadence; requesting 60 Hz from CameraX
