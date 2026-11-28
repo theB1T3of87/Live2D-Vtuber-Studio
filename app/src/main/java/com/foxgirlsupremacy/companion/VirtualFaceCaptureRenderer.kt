@@ -177,6 +177,9 @@ class VirtualFaceCaptureRenderer(
         surface?.let { view ->
             val released = CountDownLatch(1)
             try {
+                // onPause() may have stopped the GL thread before onDestroy().
+                // Resume briefly so the queued native teardown can run on its owner thread.
+                view.onResume()
                 view.queueEvent {
                     try {
                         if (nativeStarted) {
