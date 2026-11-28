@@ -16,6 +16,14 @@
         <item name="colorOnPrimaryContainer">#B71C1C</item>
         <item name="colorSecondary">#F44336</item>
     </style>
+    <style name="Theme.VTuber.Orange" parent="Theme.VTuber">
+        <item name="colorPrimary">#FF9800</item>
+        <item name="colorOnPrimary">#211A17</item>
+        <item name="colorPrimaryContainer">#FFF3E0</item>
+        <item name="colorOnPrimaryContainer">#E65100</item>
+        <item name="colorSecondary">#FF9800</item>
+        <item name="colorOnSecondary">#211A17</item>
+    </style>
     <style name="Theme.VTuber.Yellow" parent="Theme.VTuber">
         <item name="colorPrimary">#FDD835</item>
         <item name="colorOnPrimary">#211A17</item>
