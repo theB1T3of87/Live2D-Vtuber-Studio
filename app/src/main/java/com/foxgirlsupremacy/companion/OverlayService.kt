@@ -249,9 +249,18 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun createRenderer(): CharacterRenderer {
         val entry = Live2DModels.resolve(this, settings.modelId)
             ?: return PlaceholderRenderer()
-        return VirtualFaceCaptureRenderer(this, entry.dir, entry.jsonFile) {
-            handler.post { markOverlayReady() }
-        }
+        return VirtualFaceCaptureRenderer(
+            appContext = this,
+            modelDir = entry.dir,
+            modelJson = entry.jsonFile,
+            onReady = { handler.post { markOverlayReady() } },
+            onError = {
+                handler.post {
+                    updateTrackingStatus("Falha ao carregar o modelo")
+                    markOverlayReady()
+                }
+            },
+        )
     }
 
     private fun markOverlayReady() {
