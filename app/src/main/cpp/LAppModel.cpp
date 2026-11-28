@@ -119,7 +119,12 @@ bool LAppModel::LoadAssets(const csmChar* dir, const csmChar* fileName)
             const csmInt32 renderHeight = LAppDelegate::GetInstance()->GetWindowHeight();
             CreateRenderer(renderWidth > 0 ? static_cast<csmUint32>(renderWidth) : 1,
                            renderHeight > 0 ? static_cast<csmUint32>(renderHeight) : 1);
-            SetupTextures();
+            if (!SetupTextures())
+            {
+                LAppPal::PrintLog("[APP]model load aborted: one or more PNG textures could not be loaded from %s", dir);
+                _modelHomeDir = modelHomeDirBackup;
+                return false;
+            }
             return true;
         }
         else
@@ -762,8 +767,10 @@ void LAppModel::ReloadRenderer()
     SetupTextures();
 }
 
-void LAppModel::SetupTextures()
+bool LAppModel::SetupTextures()
 {
+    csmInt32 loadedTextureCount = 0;
+    bool allTexturesLoaded = true;
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
         // テクスチャ名が空文字だった場合はロード・バインド処理をスキップ
@@ -784,6 +791,7 @@ void LAppModel::SetupTextures()
             //OpenGL
             GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->BindTexture(modelTextureNumber, glTextueNumber);
             _textureIds.PushBack(glTextueNumber);
+            ++loadedTextureCount;
 
             if (_debugMode)
             {
@@ -792,11 +800,15 @@ void LAppModel::SetupTextures()
         }
         else
         {
-            if (_debugMode)
-            {
-                LAppPal::PrintLog("[APP]load texture file: %s, failed, skip.", texturePath.GetRawString());
-            }
+            allTexturesLoaded = false;
+            LAppPal::PrintLog("[APP]ERROR: required model texture could not be loaded: %s", texturePath.GetRawString());
         }
+    }
+
+    if (loadedTextureCount == 0)
+    {
+        LAppPal::PrintLog("[APP]ERROR: model has no successfully loaded textures.");
+        allTexturesLoaded = false;
     }
 
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
@@ -804,6 +816,7 @@ void LAppModel::SetupTextures()
 #else
     GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->IsPremultipliedAlpha(false);
 #endif
+    return allTexturesLoaded;
 }
 
 void LAppModel::MotionEventFired(const csmString& eventValue)
