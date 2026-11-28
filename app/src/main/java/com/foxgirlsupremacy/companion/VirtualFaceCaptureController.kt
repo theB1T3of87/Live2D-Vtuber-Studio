@@ -33,9 +33,6 @@ class VirtualFaceCaptureController(
     private val calibrationReported = AtomicBoolean(false)
     private val lastDeliveredFrameId = AtomicLong(-1L)
     private val frameDeliveryLock = Any()
-    private val settings = Settings(appContext)
-    @Volatile private var currentTrackingFps = 0f
-    private val lastStableHeadPose = java.util.concurrent.atomic.AtomicReference<HeadPoseData?>(null)
 
     // Landmark presence below this value is too unreliable to drive an avatar.
     // Keep the last good pose rather than applying a guessed face/pose.
@@ -72,22 +69,19 @@ class VirtualFaceCaptureController(
                         }
                     }
                     if (shouldDeliver) {
-                        val deliveredPose = if (currentTrackingFps >= settings.minimumTrackingFps.toFloat()) {
-                            result.relativeHeadPose.also { lastStableHeadPose.set(it) }
-                        } else {
-                            lastStableHeadPose.get() ?: HeadPoseData()
-                        }
-                        // Preserve responsive mouth/eye tracking while holding
-                        // head motion whenever inference falls below the chosen FPS floor.
-                        onFrame(result.blendShapes, deliveredPose)
+                        // Never toggle head tracking on/off at the instantaneous FPS
+                        // boundary: fluctuating inference rates made the pose jump
+                        // between a fresh sample and a frozen sample (visible tremor).
+                        // The avatar adapter performs time-based smoothing instead.
+                        onFrame(result.blendShapes, result.relativeHeadPose)
                         if (faceReported.compareAndSet(false, true)) {
                             main.post { if (!stopped.get()) onStatus("Rosto detectado") }
                         }
                     }
                 }
                 tracker.onFpsUpdate = { fps ->
-                    currentTrackingFps = fps.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
-                    if (!stopped.get()) main.post { onFps(currentTrackingFps) }
+                    val safeFps = fps.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+                    if (!stopped.get()) main.post { onFps(safeFps) }
                 }
                 tracker.onCalibrationStatusUpdate = { calibrating ->
                     if (!stopped.get()) main.post {
@@ -125,8 +119,6 @@ class VirtualFaceCaptureController(
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         lastDeliveredFrameId.set(-1L)
-        lastStableHeadPose.set(null)
-        currentTrackingFps = 0f
         if (initialized.get()) {
             runCatching { tracker.stop() }
                 .onFailure { Log.e(TAG, "Could not stop VirtualFaceCapture camera immediately", it) }
