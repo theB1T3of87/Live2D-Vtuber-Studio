@@ -23,6 +23,13 @@ fetch_blob() {
   fi
   mv "$tmp" "$target_path"
 }
+MNN_REV="8d9f6131ac3ea61cde7e1d0edab52f56c7420926"
+MNN_ARCHIVE="/tmp/MNN-$MNN_REV.tar.gz"
+mkdir -p ThirdParty/MNN
+curl --fail --location --retry 3 --silent --show-error "https://codeload.github.com/alibaba/MNN/tar.gz/$MNN_REV" --output "$MNN_ARCHIVE"
+tar -xzf "$MNN_ARCHIVE" --strip-components=1 -C ThirdParty/MNN "MNN-$MNN_REV/include"
+test -d ThirdParty/MNN/include/MNN
+
 ASSETS="MediapipeFaceLandmark/src/main/assets"
 LIBS="MediapipeFaceLandmark/src/main/jniLibs/arm64-v8a"
 fetch_blob "MediapipeFaceLandmark/src/main/assets/face_blendshape_mp.mnn" "$ASSETS/face_blendshape_mp.mnn" "2da60056a852f28137c6f7a85d049ecafa7e7f8e"
