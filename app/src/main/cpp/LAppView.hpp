@@ -12,18 +12,18 @@
 #include <Math/CubismMatrix44.hpp>
 #include <Math/CubismViewMatrix.hpp>
 #include "CubismFramework.hpp"
-#include <Rendering/OpenGL/CubismRenderTarget_OpenGLES2.hpp>
-#include "LAppView_Common.hpp"
+#include "LAppDelegate.hpp"
+#include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
+#include <string>
 
-class TouchManager_Common;
+class TouchManager;
 class LAppSprite;
-class LAppSpriteShader;
 class LAppModel;
 
 /**
 * @brief 描画クラス
 */
-class LAppView : public LAppView_Common
+class LAppView
 {
 public:
 
@@ -50,41 +50,83 @@ public:
     /**
     * @brief 初期化する。
     */
-    virtual void Initialize(int width, int height) override;
+    void Initialize();
+
+    void Resize(float scale);
+
+    void TranslateX(float x);
+
+    void TranslateY(float y);
+
+    void TranslateFace(float x, float y, float z);
+
+    void Breath(bool enabled);
+
+    void AutoBlinkEyes(bool enabled);
+
+    void ModelEyeLOpen(float value);
+
+    void ModelEyeROpen(float value);
+
+    void ModelMouthForm(float value);
+
+    void ModelMouthOpenY(float value);
+
+    void ModelEyeBallX(float value);
+
+    void ModelEyeBallY(float value);
+
+    void ModelManualEyeBall(float value);
 
     /**
     * @brief 描画する。
     */
     void Render();
 
-    /**
-    * @brief 画像の初期化を行う。
-    */
-    void InitializeSprite();
+    void ChangeModelTo(std::string modelPath, std::string modelJsonFileName);
+
+    void ApplyMotion(std::string motionGroup, Csm::csmInt32 index);
+
+    void StopMotion();
+
+    void ResetMotion();
+
+    void ApplyExpression(const char* expressionName);
+
+    void StopExpression();
 
     /**
-    * @brief タッチされたときに呼ばれる。
-    *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
+    * @brief シェーダーの初期化を行う。
     */
-    void OnTouchesBegan(float pointX, float pointY) const;
+    void InitializeShader();
 
     /**
-    * @brief タッチしているときにポインタが動いたら呼ばれる。
+    * @brief X座標をView座標に変換する。
     *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
+    * @param[in]       deviceX            デバイスX座標
     */
-    void OnTouchesMoved(float pointX, float pointY) const;
+    float TransformViewX(float deviceX) const;
 
     /**
-    * @brief タッチが終了したら呼ばれる。
+    * @brief Y座標をView座標に変換する。
     *
-    * @param[in]       pointX            スクリーンX座標
-    * @param[in]       pointY            スクリーンY座標
+    * @param[in]       deviceY            デバイスY座標
     */
-    void OnTouchesEnded(float pointX, float pointY);
+    float TransformViewY(float deviceY) const;
+
+    /**
+    * @brief X座標をScreen座標に変換する。
+    *
+    * @param[in]       deviceX            デバイスX座標
+    */
+    float TransformScreenX(float deviceX) const;
+
+    /**
+    * @brief Y座標をScreen座標に変換する。
+    *
+    * @param[in]       deviceY            デバイスY座標
+    */
+    float TransformScreenY(float deviceY) const;
 
     /**
      * @brief   モデル1体を描画する直前にコールされる
@@ -116,17 +158,17 @@ public:
     void SetRenderTargetClearColor(float r, float g, float b);
 
 private:
-    TouchManager_Common* _touchManager;             ///< タッチマネージャー
-    LAppSprite* _back;                       ///< 背景画像
-    LAppSprite* _gear;                       ///< ギア画像
-    LAppSprite* _power;                      ///< 電源画像
+    Csm::CubismMatrix44* _deviceToScreen;    ///< デバイスからスクリーンへの行列
+    Csm::CubismViewMatrix* _viewMatrix;      ///< viewMatrix
+    GLuint _programId;                       ///< シェーダID
     bool _changeModel;                       ///< モデル切り替えフラグ
+    std::string _nextModelPath;              ///< 次のモデルパス
+    std::string _nextModelJsonFileName;      ///< 次のモデルJsonファイル名前
+    LAppModelParameters _modelParameters;    ///< モデルのパラメータ
 
     // レンダリング先を別ターゲットにする方式の場合に使用
     LAppSprite* _renderSprite;                                      ///< モードによっては_renderBufferのテクスチャを描画
-    Csm::Rendering::CubismRenderTarget_OpenGLES2 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2 _renderBuffer;   ///< モードによってはCubismモデル結果をこっちにレンダリング
     SelectTarget _renderTarget;     ///< レンダリング先の選択肢
     float _clearColor[4];           ///< レンダリングターゲットのクリアカラー
-
-    LAppSpriteShader* _spriteShader;   ///< シェーダー作成委譲クラス
 };

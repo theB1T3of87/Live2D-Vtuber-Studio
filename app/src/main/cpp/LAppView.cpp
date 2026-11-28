@@ -13,11 +13,10 @@
 #include "LAppLive2DManager.hpp"
 #include "LAppTextureManager.hpp"
 #include "LAppDefine.hpp"
-#include "TouchManager_Common.hpp"
 #include "LAppSprite.hpp"
-#include "LAppSpriteShader.hpp"
 #include "LAppModel.hpp"
 
+#include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
 #include <Rendering/OpenGL/CubismRenderer_OpenGLES2.hpp>
 
 #include "JniBridgeC.hpp"
@@ -25,147 +24,263 @@
 using namespace std;
 using namespace LAppDefine;
 
-LAppView::LAppView()
-    : LAppView_Common(),
-      _back(NULL),
-      _gear(NULL),
-      _power(NULL),
-      _changeModel(false),
-      _spriteShader(NULL),
-      _renderSprite(NULL),
-      _renderTarget(SelectTarget_None)
+LAppView::LAppView():
+    _programId(0),
+    _changeModel(false),
+//    _nextModelPath("Hiyori/"),
+//    _nextModelJsonFileName("Hiyori.model3.json"),
+    _modelParameters(),
+    _renderSprite(NULL),
+    _renderTarget(SelectTarget_None)
 {
     _clearColor[0] = 1.0f;
     _clearColor[1] = 1.0f;
     _clearColor[2] = 1.0f;
     _clearColor[3] = 0.0f;
 
-    // タッチ関係のイベント管理
-    _touchManager = new TouchManager_Common();
+    // デバイス座標からスクリーン座標に変換するための
+    _deviceToScreen = new CubismMatrix44();
+
+    // 画面の表示の拡大縮小や移動の変換を行う行列
+    _viewMatrix = new CubismViewMatrix();
 }
 
 LAppView::~LAppView()
 {
-    _renderBuffer.DestroyRenderTarget();
-    if (_renderSprite)
-    {
-        delete _renderSprite;
-    }
-    if (_spriteShader)
-    {
-        delete _spriteShader;
-    }
-    if (_touchManager)
-    {
-        delete _touchManager;
-    }
-    if (_back)
-    {
-        delete _back;
-    }
-    if (_gear)
-    {
-        delete _gear;
-    }
-    if (_power)
-    {
-        delete _power;
-    }
+    _renderBuffer.DestroyOffscreenSurface();
+    delete _renderSprite;
+
+    delete _viewMatrix;
+    delete _deviceToScreen;
 }
 
-void LAppView::Initialize(int width, int height)
+void LAppView::Initialize()
 {
-    LAppView_Common::Initialize(width, height);
+    int width = LAppDelegate::GetInstance()->GetWindowWidth();
+    int height = LAppDelegate::GetInstance()->GetWindowHeight();
+
+    float ratio = static_cast<float>(height) / static_cast<float>(width);
+    float left = ViewLogicalLeft;
+    float right = ViewLogicalRight;
+    float bottom = -ratio;
+    float top = ratio;
+
+    _viewMatrix->SetScreenRect(left, right, bottom, top); // デバイスに対応する画面の範囲。 Xの左端, Xの右端, Yの下端, Yの上端
+
+    float screenW = fabsf(left - right);
+    _deviceToScreen->LoadIdentity();
+    _deviceToScreen->ScaleRelative(screenW / width, -screenW / width);
+    _deviceToScreen->TranslateRelative(-width * 0.5f, -height * 0.5f);
+
+    // 表示範囲の設定
+    _viewMatrix->SetMaxScale(ViewMaxScale); // 限界拡大率
+    _viewMatrix->SetMinScale(ViewMinScale); // 限界縮小率
+
+    // 表示できる最大範囲
+    _viewMatrix->SetMaxScreenRect(
+        ViewLogicalMaxLeft,
+        ViewLogicalMaxRight,
+        ViewLogicalMaxBottom,
+        ViewLogicalMaxTop
+    );
 }
 
-void LAppView::InitializeSprite()
+void LAppView::InitializeShader()
 {
-    // The companion is rendered on a transparent overlay; sample UI sprites are intentionally omitted.
+    _programId = LAppDelegate::GetInstance()->CreateShader();
+}
+
+void LAppView::Resize(float scale)
+{
+    _modelParameters.modelScale = scale;
+}
+
+void LAppView::TranslateX(float x)
+{
+    _modelParameters.modelTranslateX = x;
+}
+
+void LAppView::TranslateY(float y)
+{
+    _modelParameters.modelTranslateY = y;
+}
+
+void LAppView::TranslateFace(float x, float y, float z)
+{
+    _modelParameters.faceX = x;
+    _modelParameters.faceY = y;
+    _modelParameters.faceZ = z;
+}
+
+void LAppView::Breath(bool enabled)
+{
+    _modelParameters.breathEnabled = enabled;
+}
+
+void LAppView::AutoBlinkEyes(bool enabled)
+{
+    _modelParameters.autoBlinkEyesEnabled = enabled;
+}
+
+void LAppView::ModelEyeLOpen(float value)
+{
+    _modelParameters.eyeLOpen = value;
+}
+
+void LAppView::ModelEyeROpen(float value)
+{
+    _modelParameters.eyeROpen = value;
+}
+
+void LAppView::ModelMouthForm(float value)
+{
+    _modelParameters.mouthForm = value;
+}
+
+void LAppView::ModelMouthOpenY(float value)
+{
+    _modelParameters.mouthOpenY = value;
+}
+
+void LAppView::ModelEyeBallX(float value)
+{
+    _modelParameters.eyeBallX = value;
+}
+
+void LAppView::ModelEyeBallY(float value)
+{
+    _modelParameters.eyeBallY = value;
+}
+
+void LAppView::ModelManualEyeBall(float value)
+{
+    _modelParameters.manualEyeBallEnabled = value;
 }
 
 void LAppView::Render()
 {
-    // Transparent overlay: render only the Cubism model, without sample background/buttons.
-
     if(_changeModel)
     {
         _changeModel = false;
-        LAppLive2DManager::GetInstance()->NextScene();
+        LAppLive2DManager::GetInstance()->ChangeModelTo(_nextModelPath, _nextModelJsonFileName);
+        // LAppLive2DManager::GetInstance()->NextScene();
     }
 
     LAppLive2DManager* Live2DManager = LAppLive2DManager::GetInstance();
-
     // Cubism更新・描画
-    Live2DManager->OnUpdate();
+    Live2DManager->OnUpdate(_modelParameters);
+    _modelParameters.changeMotion = false;
+    _modelParameters.stopMotion = false;
+    _modelParameters.resetMotion = false;
+    _modelParameters.changeExpression = false;
+    _modelParameters.stopExpression = false;
 
-
-}
-
-void LAppView::OnTouchesBegan(float pointX, float pointY) const
-{
-    _touchManager->TouchesBegan(pointX, pointY);
-}
-
-void LAppView::OnTouchesMoved(float pointX, float pointY) const
-{
-    float viewX = this->TransformViewX(_touchManager->GetX());
-    float viewY = this->TransformViewY(_touchManager->GetY());
-
-    _touchManager->TouchesMoved(pointX, pointY);
-
-    LAppLive2DManager::GetInstance()->OnDrag(viewX, viewY);
-}
-
-void LAppView::OnTouchesEnded(float pointX, float pointY)
-{
-    // タッチ終了
-    LAppLive2DManager* live2DManager = LAppLive2DManager::GetInstance();
-    live2DManager->OnDrag(0.0f, 0.0f);
+    GLenum glErr = glGetError();
+    if (glErr != GL_NO_ERROR)
     {
+        LAppPal::PrintLog("[APP]bili L2D glGetError (UPDATE): %d", glGetError());
+    }
 
-        // シングルタップ
-        float x = _deviceToScreen->TransformX(_touchManager->GetX()); // 論理座標変換した座標を取得。
-        float y = _deviceToScreen->TransformY(_touchManager->GetY()); // 論理座標変換した座標を取得。
-        if (DebugTouchLogEnable)
+    // 各モデルが持つ描画ターゲットをテクスチャとする場合
+    if (_renderTarget == SelectTarget_ModelFrameBuffer && _renderSprite)
+    {
+        const GLfloat uvVertex[] =
         {
-            LAppPal::PrintLogLn("[APP]touchesEnded x:%.2f y:%.2f", x, y);
-        }
-        live2DManager->OnTap(x, y);
+            1.0f, 1.0f,
+            0.0f, 1.0f,
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+        };
 
-        // 歯車にタップしたか
-        if (_gear != NULL && _gear->IsHit(pointX, pointY))
+        for (csmUint32 i = 0; i < Live2DManager->GetModelNum(); i++)
         {
-            _changeModel = true;
-        }
+            float alpha = GetSpriteAlpha(i); // サンプルとしてαに適当な差をつける
+            _renderSprite->SetColor(1.0f, 1.0f, 1.0f, alpha);
 
-        // 電源ボタンにタップしたか
-        if (_power != NULL && _power->IsHit(pointX, pointY))
-        {
-            LAppDelegate::GetInstance()->DeActivateApp();
+            LAppModel *model = Live2DManager->GetModel(i);
+            if (model)
+            {
+                _renderSprite->RenderImmidiate(model->GetRenderBuffer().GetColorBuffer(), uvVertex);
+            }
         }
     }
+}
+
+void LAppView::ChangeModelTo(std::string modelPath, std::string modelJsonFileName)
+{
+    _nextModelPath = modelPath;
+    _nextModelJsonFileName = modelJsonFileName;
+    _changeModel = true;
+}
+
+void LAppView::ApplyMotion(std::string motionGroup, Csm::csmInt32 index)
+{
+    _modelParameters.nextMotionGroup = motionGroup;
+    _modelParameters.nextMotionIndex = index;
+    _modelParameters.changeMotion = true;
+}
+
+void LAppView::StopMotion()
+{
+    _modelParameters.stopMotion = true;
+}
+
+void LAppView::ResetMotion()
+{
+    _modelParameters.stopMotion = true;
+    _modelParameters.resetMotion = true;
+}
+
+void LAppView::ApplyExpression(const char* expressionName) {
+    _modelParameters.changeExpression = true;
+    _modelParameters.nextExpressionName = expressionName;
+}
+
+
+void LAppView::StopExpression() {
+    _modelParameters.stopExpression = true;
+}
+
+float LAppView::TransformViewX(float deviceX) const
+{
+    float screenX = _deviceToScreen->TransformX(deviceX); // 論理座標変換した座標を取得。
+    return _viewMatrix->InvertTransformX(screenX); // 拡大、縮小、移動後の値。
+}
+
+float LAppView::TransformViewY(float deviceY) const
+{
+    float screenY = _deviceToScreen->TransformY(deviceY); // 論理座標変換した座標を取得。
+    return _viewMatrix->InvertTransformY(screenY); // 拡大、縮小、移動後の値。
+}
+
+float LAppView::TransformScreenX(float deviceX) const
+{
+    return _deviceToScreen->TransformX(deviceX);
+}
+
+float LAppView::TransformScreenY(float deviceY) const
+{
+    return _deviceToScreen->TransformY(deviceY);
 }
 
 void LAppView::PreModelDraw(LAppModel &refModel)
 {
     // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-    Csm::Rendering::CubismRenderTarget_OpenGLES2* useTarget = NULL;
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2* useTarget = NULL;
 
     if (_renderTarget != SelectTarget_None)
     {// 別のレンダリングターゲットへ向けて描画する場合
 
-        //透過設定
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-
         // 使用するターゲット
         useTarget = (_renderTarget == SelectTarget_ViewFrameBuffer) ? &_renderBuffer : &refModel.GetRenderBuffer();
-        int width = LAppDelegate::GetInstance()->GetWindowWidth();
-        int height = LAppDelegate::GetInstance()->GetWindowHeight();
 
-        if (!useTarget->IsValid() || static_cast<int>(useTarget->GetBufferWidth()) != width || static_cast<int>(useTarget->GetBufferHeight()) != height)
+        if (!useTarget->IsValid())
         {// 描画ターゲット内部未作成の場合はここで作成
+            int width = LAppDelegate::GetInstance()->GetWindowWidth();
+            int height = LAppDelegate::GetInstance()->GetWindowHeight();
+
             // モデル描画キャンバス
-            useTarget->CreateRenderTarget(static_cast<csmUint32>(width), static_cast<csmUint32>(height));
+            useTarget->CreateOffscreenSurface(static_cast<csmUint32>(width), static_cast<csmUint32>(height));
         }
 
         // レンダリング開始
@@ -177,7 +292,7 @@ void LAppView::PreModelDraw(LAppModel &refModel)
 void LAppView::PostModelDraw(LAppModel &refModel)
 {
     // 別のレンダリングターゲットへ向けて描画する場合の使用するフレームバッファ
-    Csm::Rendering::CubismRenderTarget_OpenGLES2* useTarget = NULL;
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2* useTarget = NULL;
 
     if (_renderTarget != SelectTarget_None)
     {// 別のレンダリングターゲットへ向けて描画する場合
@@ -199,13 +314,7 @@ void LAppView::PostModelDraw(LAppModel &refModel)
                 1.0f, 0.0f,
             };
 
-            _renderSprite->SetColor(1.0f * GetSpriteAlpha(0), 1.0f * GetSpriteAlpha(0), 1.0f * GetSpriteAlpha(0), GetSpriteAlpha(0));
-
-            // 画面サイズを取得する
-            int maxWidth = LAppDelegate::GetInstance()->GetWindowWidth();
-            int maxHeight = LAppDelegate::GetInstance()->GetWindowHeight();
-            _renderSprite->SetWindowSize(maxWidth, maxHeight);
-
+            _renderSprite->SetColor(1.0f, 1.0f, 1.0f, GetSpriteAlpha(0));
             _renderSprite->RenderImmidiate(useTarget->GetColorBuffer(), uvVertex);
         }
     }

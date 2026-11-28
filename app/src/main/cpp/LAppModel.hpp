@@ -8,18 +8,19 @@
 #pragma once
 
 #include <CubismFramework.hpp>
+#include <Model/CubismUserModel.hpp>
 #include <ICubismModelSetting.hpp>
 #include <Type/csmRectF.hpp>
-#include <Rendering/OpenGL/CubismRenderTarget_OpenGLES2.hpp>
-
-#include "LAppModel_Common.hpp"
+#include <Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp>
+#include "LAppDelegate.hpp"
+#include "L2DMath/CubismTargetPointEx.hpp"
 
 /**
  * @brief ユーザーが実際に使用するモデルの実装クラス<br>
  *         モデル生成、機能コンポーネント生成、更新処理とレンダリングの呼び出しを行う。
  *
  */
-class LAppModel : public LAppModel_Common
+class LAppModel : public Csm::CubismUserModel
 {
 public:
     /**
@@ -37,10 +38,7 @@ public:
      * @brief model3.jsonが置かれたディレクトリとファイルパスからモデルを生成する
      *
      */
-    void LoadAssets(const Csm::csmChar* dir, const  Csm::csmChar* fileName);
-
-    /** True only when Cubism data and its OpenGL renderer are both available. */
-    Csm::csmBool IsRenderable();
+    bool LoadAssets(const Csm::csmChar* dir, const  Csm::csmChar* fileName);
 
     /**
      * @brief レンダラを再構築する
@@ -52,7 +50,7 @@ public:
      * @brief   モデルの更新処理。モデルのパラメータから描画状態を決定する。
      *
      */
-    void Update();
+    void Update(LAppModelParameters modelParameters);
 
     /**
      * @brief   モデルを描画する処理。モデルを描画する空間のView-Projection行列を渡す。
@@ -68,10 +66,9 @@ public:
      * @param[in]   no                          グループ内の番号
      * @param[in]   priority                    優先度
      * @param[in]   onFinishedMotionHandler     モーション再生終了時に呼び出されるコールバック関数。NULLの場合、呼び出されない。
-     * @param[in]   onBeganMotionHandler        モーション再生開始時に呼び出されるコールバック関数。NULLの場合、呼び出されない。
      * @return                                  開始したモーションの識別番号を返す。個別のモーションが終了したか否かを判定するIsFinished()の引数で使用する。開始できない時は「-1」
      */
-    Csm::CubismMotionQueueEntryHandle StartMotion(const Csm::csmChar* group, Csm::csmInt32 no, Csm::csmInt32 priority, Csm::ACubismMotion::FinishedMotionCallback onFinishedMotionHandler = NULL, Csm::ACubismMotion::BeganMotionCallback onBeganMotionHandler = NULL);
+    Csm::CubismMotionQueueEntryHandle StartMotion(const Csm::csmChar* group, Csm::csmInt32 no, Csm::csmInt32 priority, Csm::ACubismMotion::FinishedMotionCallback onFinishedMotionHandler = NULL);
 
     /**
      * @brief   ランダムに選ばれたモーションの再生を開始する。
@@ -79,10 +76,9 @@ public:
      * @param[in]   group                       モーショングループ名
      * @param[in]   priority                    優先度
      * @param[in]   onFinishedMotionHandler     モーション再生終了時に呼び出されるコールバック関数。NULLの場合、呼び出されない。
-     * @param[in]   onBeganMotionHandler        モーション再生開始時に呼び出されるコールバック関数。NULLの場合、呼び出されない。
      * @return                                  開始したモーションの識別番号を返す。個別のモーションが終了したか否かを判定するIsFinished()の引数で使用する。開始できない時は「-1」
      */
-    Csm::CubismMotionQueueEntryHandle StartRandomMotion(const Csm::csmChar* group, Csm::csmInt32 priority, Csm::ACubismMotion::FinishedMotionCallback onFinishedMotionHandler = NULL, Csm::ACubismMotion::BeganMotionCallback onBeganMotionHandler = NULL);
+    Csm::CubismMotionQueueEntryHandle StartRandomMotion(const Csm::csmChar* group, Csm::csmInt32 priority, Csm::ACubismMotion::FinishedMotionCallback onFinishedMotionHandler = NULL);
 
     /**
      * @brief   引数で指定した表情モーションをセットする
@@ -104,19 +100,9 @@ public:
     virtual void MotionEventFired(const Live2D::Cubism::Framework::csmString& eventValue);
 
     /**
-     * @brief    当たり判定テスト。<br>
-     *            指定IDの頂点リストから矩形を計算し、座標が矩形範囲内か判定する。
-     *
-     * @param[in]   hitAreaName     当たり判定をテストする対象のID
-     * @param[in]   x               判定を行うX座標
-     * @param[in]   y               判定を行うY座標
-     */
-    virtual Csm::csmBool HitTest(const Csm::csmChar* hitAreaName, Csm::csmFloat32 x, Csm::csmFloat32 y);
-
-    /**
      * @brief   別ターゲットに描画する際に使用するバッファの取得
      */
-    Csm::Rendering::CubismRenderTarget_OpenGLES2& GetRenderBuffer();
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2& GetRenderBuffer();
 
 protected:
     /**
@@ -133,13 +119,13 @@ private:
      * @param[in]   setting     ICubismModelSettingのインスタンス
      *
      */
-    void SetupModel(Csm::ICubismModelSetting* setting);
+    bool SetupModel(Csm::ICubismModelSetting* setting);
 
     /**
      * @brief OpenGLのテクスチャユニットにテクスチャをロードする
      *
      */
-    void SetupTextures();
+    bool SetupTextures();
 
     /**
      * @brief   モーションデータをグループ名から一括でロードする。<br>
@@ -171,11 +157,15 @@ private:
     */
     void ReleaseExpressions();
 
+    Csm::csmVector<Csm::csmInt32> _textureIds;
+    Live2D::Cubism::Framework::CubismTargetPointEx* _targetPointManager; ///< 顔の座標処理クラス
     Csm::ICubismModelSetting* _modelSetting; ///< モデルセッティング情報
     Csm::csmString _modelHomeDir; ///< モデルセッティングが置かれたディレクトリ
     Csm::csmFloat32 _userTimeSeconds; ///< デルタ時間の積算値[秒]
     Csm::csmVector<Csm::CubismIdHandle> _eyeBlinkIds; ///< モデルに設定されたまばたき機能用パラメータID
     Csm::csmVector<Csm::CubismIdHandle> _lipSyncIds; ///< モデルに設定されたリップシンク機能用パラメータID
+    Csm::csmVector<Csm::csmFloat32> _defaultParameterValues; ///< モデル読み込み直後のパラメータ値
+    bool _lipSync = false;
     Csm::csmMap<Csm::csmString, Csm::ACubismMotion*>   _motions; ///< 読み込まれているモーションのリスト
     Csm::csmMap<Csm::csmString, Csm::ACubismMotion*>   _expressions; ///< 読み込まれている表情のリスト
     Csm::csmVector<Csm::csmRectF> _hitArea;
@@ -185,24 +175,14 @@ private:
     const Csm::CubismId* _idParamAngleZ; ///< パラメータID: ParamAngleX
     const Csm::CubismId* _idParamBodyAngleX; ///< パラメータID: ParamBodyAngleX
     const Csm::CubismId* _idParamEyeBallX; ///< パラメータID: ParamEyeBallX
-    const Csm::CubismId* _idParamEyeBallY; ///< パラメータID: ParamEyeBallY
-    const Csm::CubismId* _idParamEyeLOpen;
-    const Csm::CubismId* _idParamEyeROpen;
-    const Csm::CubismId* _idParamMouthForm;
-    const Csm::CubismId* _idParamMouthOpenY;
-    Csm::csmInt32 _indexParamAngleX;
-    Csm::csmInt32 _indexParamAngleY;
-    Csm::csmInt32 _indexParamAngleZ;
-    Csm::csmInt32 _indexParamBodyAngleX;
-    Csm::csmInt32 _indexParamEyeLOpen;
-    Csm::csmInt32 _indexParamEyeROpen;
-    Csm::csmInt32 _indexParamEyeBallX;
-    Csm::csmInt32 _indexParamEyeBallY;
-    Csm::csmInt32 _indexParamMouthForm;
-    Csm::csmInt32 _indexParamMouthOpenY;
-    Csm::csmBool _motionUpdated; ///< モーション更新フラグ
-    Csm::csmBool _texturesReady; ///< All model textures are uploaded and bound
-    Csm::csmBool _faceTrackingActive; ///< Face tracking owns the head pose while enabled
+    const Csm::CubismId* _idParamEyeBallY; ///< パラメータID: ParamEyeBallXY
+    const Csm::CubismId* _idParamEyeLOpen; ///< パラメータID: ParamEyeLOpen
+    const Csm::CubismId* _idParamEyeROpen; ///< パラメータID: ParamEyeROpen
+    const Csm::CubismId* _idParamMouthForm; ///< パラメータID: ParamMouthForm
+    const Csm::CubismId* _idParamMouthOpenY; ///< パラメータID: ParamMouthOpenY
 
-    Csm::Rendering::CubismRenderTarget_OpenGLES2  _renderBuffer;   ///< フレームバッファ以外の描画先
+    Csm::Rendering::CubismOffscreenSurface_OpenGLES2  _renderBuffer;   ///< フレームバッファ以外の描画先
 };
+
+
+

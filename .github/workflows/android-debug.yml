@@ -3,9 +3,14 @@ name: Android Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, virtualfacecapture-rebuild]
     paths:
       - "app/**"
+      - "CommonData/**"
+      - "OpenSeeFaceProcess/**"
+      - "MediapipeFaceLandmark/**"
+      - "ThirdParty/**"
+      - ".gitmodules"
       - "docs/**"
       - "scripts/**"
       - "build.gradle.kts"
@@ -48,6 +53,9 @@ jobs:
 
       - name: Provision build assets without cloning the base repository
         run: bash scripts/provision-build-assets.sh
+
+      - name: Provision VirtualFaceCapture MNN assets
+        run: bash scripts/provision-virtualfacecapture.sh
 
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug

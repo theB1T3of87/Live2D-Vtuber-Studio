@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright(c) Live2D Inc. All rights reserved.
  *
  * Use of this source code is governed by the Live2D Open Software license
@@ -17,33 +17,48 @@
 #include <Id/CubismIdManager.hpp>
 #include <Motion/CubismMotionQueueEntry.hpp>
 #include "LAppDefine.hpp"
-#include "JniBridgeC.hpp"
 #include "LAppPal.hpp"
 #include "LAppTextureManager.hpp"
 #include "LAppDelegate.hpp"
-#include "Motion/CubismBreathUpdater.hpp"
-#include "Motion/CubismLookUpdater.hpp"
-#include "Motion/CubismExpressionUpdater.hpp"
-#include "Motion/CubismEyeBlinkUpdater.hpp"
-#include "Motion/CubismPhysicsUpdater.hpp"
-#include "Motion/CubismPoseUpdater.hpp"
+#include "JniBridgeC.hpp"
 
 using namespace Live2D::Cubism::Framework;
 using namespace Live2D::Cubism::Framework::DefaultParameterId;
 using namespace LAppDefine;
 
+namespace {
+    csmByte* CreateBuffer(const csmChar* path, csmSizeInt* size)
+    {
+        if (DebugLogEnable)
+        {
+            LAppPal::PrintLog("[APP]create buffer: %s ", path);
+        }
+        return LAppPal::LoadFileAsBytes(path, size);
+    }
+
+    void DeleteBuffer(csmByte* buffer, const csmChar* path = "")
+    {
+        if (DebugLogEnable)
+        {
+            LAppPal::PrintLog("[APP]delete buffer: %s", path);
+        }
+        LAppPal::ReleaseBytes(buffer);
+    }
+}
+
 LAppModel::LAppModel()
-    : LAppModel_Common()
+    : CubismUserModel()
+    , _targetPointManager(NULL)
     , _modelSetting(NULL)
     , _userTimeSeconds(0.0f)
-    , _motionUpdated(false)
-    , _texturesReady(false)
-    , _faceTrackingActive(false)
 {
     if (DebugLogEnable)
     {
         _debugMode = true;
     }
+
+    // 顔の座標更新によるアニメーション
+    _targetPointManager = CSM_NEW CubismTargetPointEx();
 
     _idParamAngleX = CubismFramework::GetIdManager()->GetId(ParamAngleX);
     _idParamAngleY = CubismFramework::GetIdManager()->GetId(ParamAngleY);
@@ -51,99 +66,96 @@ LAppModel::LAppModel()
     _idParamBodyAngleX = CubismFramework::GetIdManager()->GetId(ParamBodyAngleX);
     _idParamEyeBallX = CubismFramework::GetIdManager()->GetId(ParamEyeBallX);
     _idParamEyeBallY = CubismFramework::GetIdManager()->GetId(ParamEyeBallY);
-    _idParamEyeLOpen = CubismFramework::GetIdManager()->GetId("ParamEyeLOpen");
-    _idParamEyeROpen = CubismFramework::GetIdManager()->GetId("ParamEyeROpen");
-    _idParamMouthForm = CubismFramework::GetIdManager()->GetId("ParamMouthForm");
-    _idParamMouthOpenY = CubismFramework::GetIdManager()->GetId("ParamMouthOpenY");
-
-    _indexParamAngleX = -1;
-    _indexParamAngleY = -1;
-    _indexParamAngleZ = -1;
-    _indexParamBodyAngleX = -1;
-    _indexParamEyeLOpen = -1;
-    _indexParamEyeROpen = -1;
-    _indexParamEyeBallX = -1;
-    _indexParamEyeBallY = -1;
-    _indexParamMouthForm = -1;
-    _indexParamMouthOpenY = -1;
+    _idParamEyeLOpen = CubismFramework::GetIdManager()->GetId(ParamEyeLOpen);
+    _idParamEyeROpen = CubismFramework::GetIdManager()->GetId(ParamEyeROpen);
+    _idParamMouthForm = CubismFramework::GetIdManager()->GetId(ParamMouthForm);
+    _idParamMouthOpenY = CubismFramework::GetIdManager()->GetId(ParamMouthOpenY);
 }
 
 LAppModel::~LAppModel()
 {
-    _renderBuffer.DestroyRenderTarget();
-
+    _renderBuffer.DestroyOffscreenSurface();
     ReleaseMotions();
     ReleaseExpressions();
-
-    if (_modelSetting != NULL)
-    {
+    if (_modelSetting) {
         for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++)
         {
             const csmChar* group = _modelSetting->GetMotionGroupName(i);
             ReleaseMotionGroup(group);
         }
+        //Release Textures
+        for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
+        {
+            LAppDelegate::GetInstance()->GetTextureManager()->ReleaseTexture(_textureIds[modelTextureNumber]);
+        }
+        _textureIds.Clear();
+
         delete _modelSetting;
-        _modelSetting = NULL;
     }
+    CSM_DELETE(_targetPointManager);
 }
 
-void LAppModel::LoadAssets(const csmChar* dir, const csmChar* fileName)
+bool LAppModel::LoadAssets(const csmChar* dir, const csmChar* fileName)
 {
+    auto modelHomeDirBackup = _modelHomeDir;
     _modelHomeDir = dir;
 
     if (_debugMode)
     {
-        LAppPal::PrintLogLn("[APP]load model setting: %s", fileName);
+        LAppPal::PrintLog("[APP]load model setting: %s", fileName);
     }
 
-    csmSizeInt size = 0;
+    csmSizeInt size;
     const csmString path = csmString(dir) + fileName;
 
     csmByte* buffer = CreateBuffer(path.GetRawString(), &size);
-    if (buffer == NULL || size <= 0)
-    {
-        LAppPal::PrintLogLn("[Live2D] Could not read model settings: %s", path.GetRawString());
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
-        return;
+    if (buffer) {
+        ICubismModelSetting* setting = new CubismModelSettingJson(buffer, size);
+        DeleteBuffer(buffer, path.GetRawString());
+
+        if (SetupModel(setting))
+        {
+            const csmInt32 renderWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+            const csmInt32 renderHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+            CreateRenderer(renderWidth > 0 ? static_cast<csmUint32>(renderWidth) : 1,
+                           renderHeight > 0 ? static_cast<csmUint32>(renderHeight) : 1);
+            if (!SetupTextures())
+            {
+                LAppPal::PrintLog("[APP]model load aborted: one or more PNG textures could not be loaded from %s", dir);
+                _modelHomeDir = modelHomeDirBackup;
+                return false;
+            }
+            return true;
+        }
+        else
+        {
+            _modelHomeDir = modelHomeDirBackup;
+            return false;
+        }
+    } else {
+        DeleteBuffer(buffer, path.GetRawString());
+
+        if (_debugMode)
+        {
+            LAppPal::PrintLog("[APP]load model setting file: %s, failed.", fileName);
+        }
+
+        _modelHomeDir = modelHomeDirBackup;
+        return false;
     }
-
-    ICubismModelSetting* setting = new CubismModelSettingJson(buffer, size);
-    DeleteBuffer(buffer, path.GetRawString());
-    if (setting == NULL)
-    {
-        LAppPal::PrintLogLn("[Live2D] Could not parse model settings: %s", path.GetRawString());
-        return;
-    }
-
-    SetupModel(setting);
-
-    if (_model == NULL || !_initialized)
-    {
-        LAppPal::PrintLogLn("Failed to LoadAssets().");
-        return;
-    }
-
-    CreateRenderer(LAppDelegate::GetInstance()->GetWindowWidth(), LAppDelegate::GetInstance()->GetWindowHeight());
-
-    SetupTextures();
 }
 
 
-void LAppModel::SetupModel(ICubismModelSetting* setting)
+bool LAppModel::SetupModel(ICubismModelSetting* setting)
 {
     _updating = true;
     _initialized = false;
 
+    auto modelSettingBakup = _modelSetting;
     _modelSetting = setting;
-    if (_modelSetting == NULL)
-    {
-        LAppPal::PrintLogLn("[Live2D] Model settings are null.");
-        _updating = false;
-        return;
-    }
 
-    csmByte* buffer = NULL;
-    csmSizeInt size = 0;
+    csmByte* buffer;
+    csmSizeInt size;
 
     //Cubism Model
     if (strcmp(_modelSetting->GetModelFileName(), "") != 0)
@@ -153,48 +165,29 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
 
         if (_debugMode)
         {
-            LAppPal::PrintLogLn("[APP]create model: %s", setting->GetModelFileName());
+            LAppPal::PrintLog("[APP]create model: %s", setting->GetModelFileName());
         }
 
         buffer = CreateBuffer(path.GetRawString(), &size);
-        if (buffer == NULL || size <= 0)
+
+        if (buffer)
         {
-            LAppPal::PrintLogLn("[Live2D] Could not read model file: %s", path.GetRawString());
-            if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
-            _updating = false;
-            return;
+            LoadModel(buffer, size);
+            DeleteBuffer(buffer, path.GetRawString());
         }
-        LoadModel(buffer, size);
-        DeleteBuffer(buffer, path.GetRawString());
-        if (_model == NULL)
+        else
         {
-            LAppPal::PrintLogLn("[Live2D] Cubism model failed to load: %s", path.GetRawString());
+            DeleteBuffer(buffer, path.GetRawString());
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]create Model: %s, failed, abort.", setting->GetModelFileName());
+            }
+            _modelSetting = modelSettingBakup;
             _updating = false;
-            return;
+            _initialized = true;
+            return false;
         }
 
-        // Resolve model parameter indices once after loading. Parameter ordering is
-        // stable for this model instance, so the render loop avoids repeated ID lookups.
-        if (_model != NULL)
-        {
-            _indexParamAngleX = _model->GetParameterIndex(_idParamAngleX);
-            _indexParamAngleY = _model->GetParameterIndex(_idParamAngleY);
-            _indexParamAngleZ = _model->GetParameterIndex(_idParamAngleZ);
-            _indexParamBodyAngleX = _model->GetParameterIndex(_idParamBodyAngleX);
-            _indexParamEyeLOpen = _model->GetParameterIndex(_idParamEyeLOpen);
-            _indexParamEyeROpen = _model->GetParameterIndex(_idParamEyeROpen);
-            _indexParamEyeBallX = _model->GetParameterIndex(_idParamEyeBallX);
-            _indexParamEyeBallY = _model->GetParameterIndex(_idParamEyeBallY);
-            _indexParamMouthForm = _model->GetParameterIndex(_idParamMouthForm);
-            _indexParamMouthOpenY = _model->GetParameterIndex(_idParamMouthOpenY);
-        }
-    }
-
-    if (_model == NULL)
-    {
-        LAppPal::PrintLogLn("[Live2D] Model settings do not reference a loadable .moc3 model.");
-        _updating = false;
-        return;
     }
 
     //Expression
@@ -207,26 +200,30 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
             csmString path = _modelSetting->GetExpressionFileName(i);
             path = _modelHomeDir + path;
 
-            size = 0;
             buffer = CreateBuffer(path.GetRawString(), &size);
-            ACubismMotion* motion = (buffer != NULL && size > 0)
-                ? LoadExpression(buffer, size, name.GetRawString()) : NULL;
 
-            if (motion)
+            if (buffer)
             {
+                ACubismMotion* motion = LoadExpression(buffer, size, name.GetRawString());
+
                 if (_expressions[name] != NULL)
                 {
                     ACubismMotion::Delete(_expressions[name]);
                     _expressions[name] = NULL;
                 }
                 _expressions[name] = motion;
+                JniBridgeC::OnLoadOneExpression(name.GetRawString(), i);
+            }
+            else
+            {
+                if (_debugMode)
+                {
+                    LAppPal::PrintLog("[APP]load Expression: %s, failed, skip.", name.GetRawString());
+                }
             }
 
-            if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+            DeleteBuffer(buffer, path.GetRawString());
         }
-
-        CubismExpressionUpdater* expression = CSM_NEW CubismExpressionUpdater(*_expressionManager);
-        _updateScheduler.AddUpdatableList(expression);
     }
 
     //Physics
@@ -235,15 +232,21 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         csmString path = _modelSetting->GetPhysicsFileName();
         path = _modelHomeDir + path;
 
-        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        if (buffer != NULL && size > 0) LoadPhysics(buffer, size);
-        if (_physics != nullptr)
+
+        if (buffer)
         {
-            CubismPhysicsUpdater* physics = CSM_NEW CubismPhysicsUpdater(*_physics);
-            _updateScheduler.AddUpdatableList(physics);
+            LoadPhysics(buffer, size);
         }
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+        else
+        {
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]load Physics: %s, failed, skip.", path.GetRawString());
+            }
+        }
+
+        DeleteBuffer(buffer, path.GetRawString());
     }
 
     //Pose
@@ -252,26 +255,27 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         csmString path = _modelSetting->GetPoseFileName();
         path = _modelHomeDir + path;
 
-        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        if (buffer != NULL && size > 0) LoadPose(buffer, size);
-        if (_pose != nullptr)
+
+        if (buffer)
         {
-            CubismPoseUpdater* pose = CSM_NEW CubismPoseUpdater(*_pose);
-            _updateScheduler.AddUpdatableList(pose);
+            LoadPose(buffer, size);
         }
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+        else
+        {
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]load Pose: %s, failed, skip.", path.GetRawString());
+            }
+        }
+
+        DeleteBuffer(buffer, path.GetRawString());
     }
 
     //EyeBlink
+    if (_modelSetting->GetEyeBlinkParameterCount() > 0)
     {
-        if (_modelSetting->GetEyeBlinkParameterCount() > 0)
-        {
-            _eyeBlink = CubismEyeBlink::Create(_modelSetting);
-
-            CubismEyeBlinkUpdater* eyeBlink = CSM_NEW CubismEyeBlinkUpdater(_motionUpdated, *_eyeBlink);
-            _updateScheduler.AddUpdatableList(eyeBlink);
-        }
+        _eyeBlink = CubismEyeBlink::Create(_modelSetting);
     }
 
     //Breath
@@ -280,16 +284,13 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
 
         csmVector<CubismBreath::BreathParameterData> breathParameters;
 
-        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleX, 0.0f, 15.0f, 6.5345f, 0.5f));
-        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleY, 0.0f, 8.0f, 3.5345f, 0.5f));
-        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleZ, 0.0f, 10.0f, 5.5345f, 0.5f));
-        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamBodyAngleX, 0.0f, 4.0f, 15.5345f, 0.5f));
+//        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleX, 0.0f, 15.0f, 6.5345f, 0.5f));
+//        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleY, 0.0f, 8.0f, 3.5345f, 0.5f));
+//        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamAngleZ, 0.0f, 10.0f, 5.5345f, 0.5f));
+//        breathParameters.PushBack(CubismBreath::BreathParameterData(_idParamBodyAngleX, 0.0f, 4.0f, 15.5345f, 0.5f));
         breathParameters.PushBack(CubismBreath::BreathParameterData(CubismFramework::GetIdManager()->GetId(ParamBreath), 0.5f, 0.5f, 3.2345f, 0.5f));
 
         _breath->SetParameters(breathParameters);
-
-        CubismBreathUpdater* breath = CSM_NEW CubismBreathUpdater(*_breath);
-        _updateScheduler.AddUpdatableList(breath);
     }
 
     //UserData
@@ -297,10 +298,21 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
     {
         csmString path = _modelSetting->GetUserDataFile();
         path = _modelHomeDir + path;
-        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        if (buffer != NULL && size > 0) LoadUserData(buffer, size);
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+
+        if (buffer)
+        {
+            LoadUserData(buffer, size);
+        }
+        else
+        {
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]load UserData: %s, failed, skip.", path.GetRawString());
+            }
+        }
+
+        DeleteBuffer(buffer, path.GetRawString());
     }
 
     // EyeBlinkIds
@@ -321,39 +333,17 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         }
     }
 
-    // Look
-    {
-        _look = CubismLook::Create();
-
-        csmVector<CubismLook::LookParameterData> lookParameters;
-
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleX, 30.0f));
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleY, 0.0f, 30.0f));
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamAngleZ, 0.0f, 0.0f, -30.0f));
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamBodyAngleX, 10.0f));
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamEyeBallX, 1.0f));
-        lookParameters.PushBack(CubismLook::LookParameterData(_idParamEyeBallY, 0.0f, 1.0f));
-
-        _look->SetParameters(lookParameters);
-
-        CubismLookUpdater* look = CSM_NEW CubismLookUpdater(*_look, *_dragManager);
-        _updateScheduler.AddUpdatableList(look);
-    }
-
-    _updateScheduler.SortUpdatableList();
-
-    if (_modelSetting == NULL || _modelMatrix == NULL)
-    {
-        LAppPal::PrintLogLn("Failed to SetupModel().");
-        return;
-    }
-
     //Layout
     csmMap<csmString, csmFloat32> layout;
     _modelSetting->GetLayoutMap(layout);
     _modelMatrix->SetupFromLayout(layout);
 
     _model->SaveParameters();
+    _defaultParameterValues.Clear();
+    for (csmInt32 parameterIndex = 0; parameterIndex < _model->GetParameterCount(); ++parameterIndex)
+    {
+        _defaultParameterValues.PushBack(_model->GetParameterValue(parameterIndex));
+    }
 
     for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++)
     {
@@ -365,11 +355,12 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
 
     _updating = false;
     _initialized = true;
+
+    return true;
 }
 
 void LAppModel::PreloadMotionGroup(const csmChar* group)
 {
-    if (_modelSetting == NULL || _model == NULL) return;
     const csmInt32 count = _modelSetting->GetMotionCount(group);
 
     for (csmInt32 i = 0; i < count; i++)
@@ -377,23 +368,33 @@ void LAppModel::PreloadMotionGroup(const csmChar* group)
         //ex) idle_0
         csmString name = Utils::CubismString::GetFormatedString("%s_%d", group, i);
         csmString path = _modelSetting->GetMotionFileName(group, i);
+        csmString motionName = _modelSetting->GetMotionFileName(group, i);
         path = _modelHomeDir + path;
 
         if (_debugMode)
         {
-            LAppPal::PrintLogLn("[APP]load motion: %s => [%s_%d] ", path.GetRawString(), group, i);
+            LAppPal::PrintLog("[APP]load motion: %s => [%s_%d] ", path.GetRawString(), group, i);
         }
 
         csmByte* buffer;
         csmSizeInt size;
-        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        CubismMotion* tmpMotion = (buffer != NULL && size > 0)
-            ? static_cast<CubismMotion*>(LoadMotion(buffer, size, name.GetRawString(), NULL, NULL, _modelSetting, group, i))
-            : NULL;
 
-        if (tmpMotion)
+        if (buffer)
         {
+            CubismMotion* tmpMotion = static_cast<CubismMotion*>(LoadMotion(buffer, size, name.GetRawString()));
+
+            csmFloat32 fadeTime = _modelSetting->GetMotionFadeInTimeValue(group, i);
+            if (fadeTime >= 0.0f)
+            {
+                tmpMotion->SetFadeInTime(fadeTime);
+            }
+
+            fadeTime = _modelSetting->GetMotionFadeOutTimeValue(group, i);
+            if (fadeTime >= 0.0f)
+            {
+                tmpMotion->SetFadeOutTime(fadeTime);
+            }
             tmpMotion->SetEffectIds(_eyeBlinkIds, _lipSyncIds);
 
             if (_motions[name] != NULL)
@@ -401,9 +402,18 @@ void LAppModel::PreloadMotionGroup(const csmChar* group)
                 ACubismMotion::Delete(_motions[name]);
             }
             _motions[name] = tmpMotion;
+
+            JniBridgeC::OnLoadOneMotion(group, i, motionName.GetRawString()); // リポートモーションデータの名前
+        }
+        else
+        {
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]load Motion: %s, failed, skip.", path.GetRawString());
+            }
         }
 
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+        DeleteBuffer(buffer, path.GetRawString());
     }
 }
 
@@ -451,94 +461,159 @@ void LAppModel::ReleaseExpressions()
     _expressions.Clear();
 }
 
-void LAppModel::Update()
+void LAppModel::Update(LAppModelParameters modelParameters)
 {
-    if (_model == NULL || !_initialized) return;
     const csmFloat32 deltaTimeSeconds = LAppPal::GetDeltaTime();
     _userTimeSeconds += deltaTimeSeconds;
 
-    // Face tracking takes ownership of the head pose. Stop an already-running
-    // idle motion on activation and do not auto-start another idle motion until
-    // tracking is disabled; explicit user-triggered motions remain available.
-    const JniBridgeC::FaceTrackingData face = JniBridgeC::GetFaceTrackingData();
-    if (face.enabled && !_faceTrackingActive)
-    {
-        _motionManager->StopAllMotions();
-    }
-    _faceTrackingActive = face.enabled;
+    // 顔の座標更新
+     _targetPointManager->Set(modelParameters.faceX, modelParameters.faceY, modelParameters.faceZ);
+
+    _targetPointManager->Update(deltaTimeSeconds);
+    const csmFloat32 faceX = _targetPointManager->GetX();
+    const csmFloat32 faceY = _targetPointManager->GetY();
+    const csmFloat32 faceZ = _targetPointManager->GetZ();
 
     // モーションによるパラメータ更新の有無
-    _motionUpdated = false;
+    csmBool motionUpdated = false;
 
     //-----------------------------------------------------------------
     _model->LoadParameters(); // 前回セーブされた状態をロード
+
+    if (modelParameters.stopMotion)
+    {
+        _motionManager->StopAllMotions();
+    }
+
+    if (modelParameters.resetMotion)
+    {
+        for (csmUint32 parameterIndex = 0; parameterIndex < _defaultParameterValues.GetSize(); ++parameterIndex)
+        {
+            _model->SetParameterValue(static_cast<csmInt32>(parameterIndex), _defaultParameterValues[parameterIndex]);
+        }
+    }
+
+    if (modelParameters.changeMotion) {
+        if (_debugMode)
+        {
+            LAppPal::PrintLog("[APP]Apply Load Motion: %s, %d.", modelParameters.nextMotionGroup.c_str(), modelParameters.nextMotionIndex);
+        }
+        StartMotion(modelParameters.nextMotionGroup.c_str(), modelParameters.nextMotionIndex, PriorityForce);
+    }
+    // motionUpdated = _motionManager->UpdateMotion(_model, deltaTimeSeconds); // モーションを更新
     if (_motionManager->IsFinished())
     {
-        if (!face.enabled)
-        {
-            // モーションの再生がない場合、待機モーションの中からランダムで再生する
-            StartRandomMotion(MotionGroupIdle, PriorityIdle);
-        }
+        // モーションの再生がない場合、待機モーションの中からランダムで再生する
+        // StartRandomMotion(MotionGroupIdle, PriorityIdle);
     }
     else
     {
-        _motionUpdated = _motionManager->UpdateMotion(_model, deltaTimeSeconds); // モーションを更新
+        motionUpdated = _motionManager->UpdateMotion(_model, deltaTimeSeconds); // モーションを更新
     }
+
+    if (modelParameters.changeExpression) {
+        if (_debugMode)
+        {
+            LAppPal::PrintLog("[APP]try start expression: %s.", modelParameters.nextExpressionName.c_str());
+        }
+        SetExpression(modelParameters.nextExpressionName.c_str());
+    }
+
+    if (modelParameters.stopExpression) {
+        if (_debugMode) {
+            LAppPal::PrintLog("[APP]stop all expressions !");
+        }
+        _expressionManager->StopAllMotions();
+    }
+
+
     _model->SaveParameters(); // 状態を保存
     //-----------------------------------------------------------------
 
-    // 不透明度
-    _opacity = _model->GetModelOpacity();
-
-    _updateScheduler.OnLateUpdate(_model, deltaTimeSeconds);
-
-    // Apply the live camera pose after motion/physics updates so tracking drives the final pose.
-    if (face.enabled && _model != NULL)
+    // まばたき
+    if (!motionUpdated)
     {
-        static unsigned int faceDiagnosticFrame = 0;
-        const bool logFaceFrame = (++faceDiagnosticFrame % 60) == 1;
-        const auto setParam = [this, logFaceFrame](csmInt32 index, const char* id, csmFloat32 value)
+        if (_eyeBlink != NULL && modelParameters.autoBlinkEyesEnabled)
         {
-            if (index >= 0)
-            {
-                _model->SetParameterValue(index, value);
-            }
-            else if (logFaceFrame)
-            {
-                LAppPal::PrintLogLn("[FaceTracking Cubism] model has no parameter '%s'", id);
-            }
-        };
-        setParam(_indexParamAngleX, "ParamAngleX", face.angleX);
-        setParam(_indexParamAngleY, "ParamAngleY", face.angleY);
-        setParam(_indexParamAngleZ, "ParamAngleZ", face.angleZ);
-        setParam(_indexParamBodyAngleX, "ParamBodyAngleX", face.angleX * 0.30f);
-        setParam(_indexParamEyeLOpen, "ParamEyeLOpen", face.eyeLOpen);
-        setParam(_indexParamEyeROpen, "ParamEyeROpen", face.eyeROpen);
-        setParam(_indexParamEyeBallX, "ParamEyeBallX", face.gazeX);
-        setParam(_indexParamEyeBallY, "ParamEyeBallY", face.gazeY);
-        setParam(_indexParamMouthForm, "ParamMouthForm", face.mouthForm);
-        setParam(_indexParamMouthOpenY, "ParamMouthOpenY", face.mouthOpen);
-
-        if (logFaceFrame)
-        {
-            LAppPal::PrintLogLn("[FaceTracking Cubism] received angle=(%.2f,%.2f,%.2f) gaze=(%.2f,%.2f) eyes=(%.2f,%.2f) mouth=(%.2f,%.2f) indices=(%d,%d,%d)",
-                face.angleX, face.angleY, face.angleZ, face.gazeX, face.gazeY,
-                face.eyeLOpen, face.eyeROpen, face.mouthForm, face.mouthOpen,
-                _indexParamAngleX, _indexParamAngleY, _indexParamAngleZ);
+            // メインモーションの更新がないとき
+            _eyeBlink->UpdateParameters(_model, deltaTimeSeconds); // 目パチ
         }
+    }
+
+    if (!modelParameters.autoBlinkEyesEnabled)
+    {
+        // 目の開閉、eg: ひゆりは0.0から1.2
+        _model->AddParameterValue(_idParamEyeLOpen, modelParameters.eyeLOpen - 1.0f);
+        _model->AddParameterValue(_idParamEyeROpen, modelParameters.eyeROpen - 1.0f);
+    }
+
+    // 口の変形、eg: ひゆりは-2.0から
+    _model->AddParameterValue(_idParamMouthForm, modelParameters.mouthForm - 1.0f);
+    // 口の開閉
+    _model->AddParameterValue(_idParamMouthOpenY, modelParameters.mouthOpenY);
+
+    if (_expressionManager != NULL)
+    {
+        _expressionManager->UpdateMotion(_model, deltaTimeSeconds); // 表情でパラメータ更新（相対変化）
+    }
+
+    //ドラッグによる変化
+    //ドラッグによる顔の向きの調整
+    _model->AddParameterValue(_idParamAngleX, faceX * 30); // -30から30の値を加える
+    _model->AddParameterValue(_idParamAngleY, faceY * 30);
+    _model->AddParameterValue(_idParamAngleZ, faceZ * 30);
+    // _model->AddParameterValue(_idParamAngleZ, faceX * faceY * -30);
+
+    //ドラッグによる体の向きの調整
+    _model->AddParameterValue(_idParamBodyAngleX, faceX * 10); // -10から10の値を加える
+
+    //ドラッグによる目の向きの調整
+    if (modelParameters.manualEyeBallEnabled)
+    {
+        _model->AddParameterValue(_idParamEyeBallX, modelParameters.eyeBallX);
+        _model->AddParameterValue(_idParamEyeBallY, modelParameters.eyeBallY);
+    }
+    else
+    {
+        _model->AddParameterValue(_idParamEyeBallX, faceX); // -1から1の値を加える
+        _model->AddParameterValue(_idParamEyeBallY, faceY);
+    }
+
+    // 呼吸など
+    if (_breath != NULL && modelParameters.breathEnabled)
+    {
+        _breath->UpdateParameters(_model, deltaTimeSeconds);
+    }
+
+    // 物理演算の設定
+    if (_physics != NULL)
+    {
+        _physics->Evaluate(_model, deltaTimeSeconds);
+    }
+
+    // リップシンクの設定
+    if (_lipSync)
+    {
+        csmFloat32 value = 0; // リアルタイムでリップシンクを行う場合、システムから音量を取得して0〜1の範囲で値を入力します。
+
+        for (csmUint32 i = 0; i < _lipSyncIds.GetSize(); ++i)
+        {
+            _model->AddParameterValue(_lipSyncIds[i], value, 0.8f);
+        }
+    }
+
+    // ポーズの設定
+    if (_pose != NULL)
+    {
+        _pose->UpdateParameters(_model, deltaTimeSeconds);
     }
 
     _model->Update();
 
 }
 
-CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt32 no, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
+CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt32 no, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler)
 {
-    if (_modelSetting == NULL || _model == NULL || no < 0 || _modelSetting->GetMotionCount(group) <= no)
-    {
-        return InvalidMotionQueueEntryHandleValue;
-    }
-
     if (priority == PriorityForce)
     {
         _motionManager->SetReservePriority(priority);
@@ -547,7 +622,7 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
     {
         if (_debugMode)
         {
-            LAppPal::PrintLogLn("[APP]can't start motion.");
+            LAppPal::PrintLog("[APP]can't start motion.");
         }
         return InvalidMotionQueueEntryHandleValue;
     }
@@ -564,25 +639,28 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
         csmString path = fileName;
         path = _modelHomeDir + path;
 
-        csmByte* buffer = NULL;
-        csmSizeInt size = 0;
+        csmByte* buffer;
+        csmSizeInt size;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        if (buffer != NULL && size > 0)
+        motion = static_cast<CubismMotion*>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler));
+        csmFloat32 fadeTime = _modelSetting->GetMotionFadeInTimeValue(group, no);
+        if (fadeTime >= 0.0f)
         {
-            motion = static_cast<CubismMotion*>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler, onBeganMotionHandler, _modelSetting, group, no));
+            motion->SetFadeInTime(fadeTime);
         }
 
-        if (motion)
+        fadeTime = _modelSetting->GetMotionFadeOutTimeValue(group, no);
+        if (fadeTime >= 0.0f)
         {
-            motion->SetEffectIds(_eyeBlinkIds, _lipSyncIds);
-            autoDelete = true; // 終了時にメモリから削除
+            motion->SetFadeOutTime(fadeTime);
         }
+        motion->SetEffectIds(_eyeBlinkIds, _lipSyncIds);
+        autoDelete = true; // 終了時にメモリから削除
 
-        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
+        DeleteBuffer(buffer, path.GetRawString());
     }
     else
     {
-        motion->SetBeganMotionHandler(onBeganMotionHandler);
         motion->SetFinishedMotionHandler(onFinishedMotionHandler);
     }
 
@@ -594,36 +672,28 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
         path = _modelHomeDir + path;
     }
 
-    if (motion == NULL) return InvalidMotionQueueEntryHandleValue;
-
     if (_debugMode)
     {
-        LAppPal::PrintLogLn("[APP]start motion: [%s_%d]", group, no);
+        LAppPal::PrintLog("[APP]start motion: [%s_%d]", group, no);
     }
-    return _motionManager->StartMotionPriority(motion, autoDelete, priority);
+    return  _motionManager->StartMotionPriority(motion, autoDelete, priority);
 }
 
-CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
+CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler)
 {
-    if (_modelSetting == NULL || _model == NULL || _modelSetting->GetMotionCount(group) == 0)
+    if (_modelSetting->GetMotionCount(group) == 0)
     {
         return InvalidMotionQueueEntryHandleValue;
     }
 
     csmInt32 no = rand() % _modelSetting->GetMotionCount(group);
 
-    return StartMotion(group, no, priority, onFinishedMotionHandler, onBeganMotionHandler);
-}
-
-Csm::csmBool LAppModel::IsRenderable()
-{
-    return _model != NULL && _initialized && _texturesReady &&
-        GetRenderer<Rendering::CubismRenderer_OpenGLES2>() != NULL;
+    return StartMotion(group, no, priority, onFinishedMotionHandler);
 }
 
 void LAppModel::DoDraw()
 {
-    if (_model == NULL || GetRenderer<Rendering::CubismRenderer_OpenGLES2>() == NULL)
+    if (_model == NULL)
     {
         return;
     }
@@ -633,7 +703,7 @@ void LAppModel::DoDraw()
 
 void LAppModel::Draw(CubismMatrix44& matrix)
 {
-    if (_model == NULL || _modelMatrix == NULL || GetRenderer<Rendering::CubismRenderer_OpenGLES2>() == NULL)
+    if (_model == NULL)
     {
         return;
     }
@@ -645,41 +715,21 @@ void LAppModel::Draw(CubismMatrix44& matrix)
     DoDraw();
 }
 
-csmBool LAppModel::HitTest(const csmChar* hitAreaName, csmFloat32 x, csmFloat32 y)
-{
-    if (_modelSetting == NULL || _model == NULL) return false;
-    // 透明時は当たり判定なし。
-    if (_opacity < 1)
-    {
-        return false;
-    }
-    const csmInt32 count = _modelSetting->GetHitAreasCount();
-    for (csmInt32 i = 0; i < count; i++)
-    {
-        if (strcmp(_modelSetting->GetHitAreaName(i), hitAreaName) == 0)
-        {
-            const CubismIdHandle drawID = _modelSetting->GetHitAreaId(i);
-            return IsHit(drawID, x, y);
-        }
-    }
-    return false; // 存在しない場合はfalse
-}
-
 void LAppModel::SetExpression(const csmChar* expressionID)
 {
     ACubismMotion* motion = _expressions[expressionID];
     if (_debugMode)
     {
-        LAppPal::PrintLogLn("[APP]expression: [%s]", expressionID);
+        LAppPal::PrintLog("[APP]expression: [%s]", expressionID);
     }
 
-    if (motion != NULL && _expressionManager != NULL)
+    if (motion != NULL)
     {
         _expressionManager->StartMotion(motion, false);
     }
     else
     {
-        if (_debugMode) LAppPal::PrintLogLn("[APP]expression[%s] is null ", expressionID);
+        if (_debugMode) LAppPal::PrintLog("[APP]expression[%s] is null ", expressionID);
     }
 }
 
@@ -707,28 +757,20 @@ void LAppModel::SetRandomExpression()
 
 void LAppModel::ReloadRenderer()
 {
-    if (_model == NULL) return;
     DeleteRenderer();
 
-    CreateRenderer(LAppDelegate::GetInstance()->GetWindowWidth(), LAppDelegate::GetInstance()->GetWindowHeight());
+    const csmInt32 renderWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+            const csmInt32 renderHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+            CreateRenderer(renderWidth > 0 ? static_cast<csmUint32>(renderWidth) : 1,
+                           renderHeight > 0 ? static_cast<csmUint32>(renderHeight) : 1);
 
     SetupTextures();
 }
 
-void LAppModel::SetupTextures()
+bool LAppModel::SetupTextures()
 {
-    _texturesReady = false;
-    if (_modelSetting == NULL || _model == NULL) return;
-    LAppTextureManager* textureManager = LAppDelegate::GetInstance()->GetTextureManager();
-    Rendering::CubismRenderer_OpenGLES2* renderer = GetRenderer<Rendering::CubismRenderer_OpenGLES2>();
-    if (textureManager == NULL || renderer == NULL)
-    {
-        LAppPal::PrintLogLn("[Live2D] Texture setup skipped because the renderer is unavailable.");
-        return;
-    }
-
-    csmInt32 expectedTextures = 0;
-    csmInt32 loadedTextures = 0;
+    csmInt32 loadedTextureCount = 0;
+    bool allTexturesLoaded = true;
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
         // テクスチャ名が空文字だった場合はロード・バインド処理をスキップ
@@ -738,33 +780,43 @@ void LAppModel::SetupTextures()
         }
 
         //OpenGLのテクスチャユニットにテクスチャをロードする
-        expectedTextures++;
         csmString texturePath = _modelSetting->GetTextureFileName(modelTextureNumber);
         texturePath = _modelHomeDir + texturePath;
 
-        LAppTextureManager::TextureInfo* texture = textureManager->CreateTextureFromPngFile(texturePath.GetRawString());
-        if (texture == NULL)
+        LAppTextureManager::TextureInfo* texture = LAppDelegate::GetInstance()->GetTextureManager()->CreateTextureFromPngFile(texturePath.GetRawString());
+        if (texture)
         {
-            LAppPal::PrintLogLn("[Live2D] Skipping unavailable texture: %s", texturePath.GetRawString());
-            continue;
-        }
+            const csmInt32 glTextueNumber = texture->id;
 
-        renderer->BindTexture(modelTextureNumber, texture->id);
-        loadedTextures++;
+            //OpenGL
+            GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->BindTexture(modelTextureNumber, glTextueNumber);
+            _textureIds.PushBack(glTextueNumber);
+            ++loadedTextureCount;
+
+            if (_debugMode)
+            {
+                LAppPal::PrintLog("[APP]bind texture: %d to %d", glTextueNumber, modelTextureNumber);
+            }
+        }
+        else
+        {
+            allTexturesLoaded = false;
+            LAppPal::PrintLog("[APP]ERROR: required model texture could not be loaded: %s", texturePath.GetRawString());
+        }
     }
 
-    _texturesReady = expectedTextures > 0 && loadedTextures == expectedTextures;
-    LAppPal::PrintLogLn("[Live2D] Texture binding: %d/%d", loadedTextures, expectedTextures);
-    if (!_texturesReady)
+    if (loadedTextureCount == 0)
     {
-        LAppPal::PrintLogLn("[Live2D] Model is not renderable: one or more referenced textures are unavailable.");
+        LAppPal::PrintLog("[APP]ERROR: model has no successfully loaded textures.");
+        allTexturesLoaded = false;
     }
 
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
-    renderer->IsPremultipliedAlpha(true);
+    GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->IsPremultipliedAlpha(true);
 #else
-    renderer->IsPremultipliedAlpha(false);
+    GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->IsPremultipliedAlpha(false);
 #endif
+    return allTexturesLoaded;
 }
 
 void LAppModel::MotionEventFired(const csmString& eventValue)
@@ -772,7 +824,7 @@ void LAppModel::MotionEventFired(const csmString& eventValue)
     CubismLogInfo("%s is fired on LAppModel!!", eventValue.GetRawString());
 }
 
-Csm::Rendering::CubismRenderTarget_OpenGLES2& LAppModel::GetRenderBuffer()
+Csm::Rendering::CubismOffscreenSurface_OpenGLES2& LAppModel::GetRenderBuffer()
 {
     return _renderBuffer;
 }

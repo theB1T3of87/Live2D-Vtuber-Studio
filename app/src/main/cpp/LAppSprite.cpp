@@ -6,15 +6,16 @@
  */
 
 #include "LAppSprite.hpp"
+#include "LAppDelegate.hpp"
 
 LAppSprite::LAppSprite(float x, float y, float width, float height, GLuint textureId, GLuint programId)
-    : LAppSprite_Common(textureId)
-    , _rect()
+    : _rect()
 {
     _rect.left  = (x - width  * 0.5f);
     _rect.right = (x + width  * 0.5f);
     _rect.up    = (y + height * 0.5f);
     _rect.down  = (y - height * 0.5f);
+    _textureId  = textureId;
 
     // 何番目のattribute変数か
     _positionLocation = glGetAttribLocation(programId, "position");
@@ -42,6 +43,7 @@ void LAppSprite::ReSize(float x, float y, float width, float height)
 
 void LAppSprite::Render() const
 {
+    glEnable(GL_TEXTURE_2D);
     const GLfloat uvVertex[] =
     {
         1.0f, 0.0f,
@@ -50,8 +52,6 @@ void LAppSprite::Render() const
         1.0f, 1.0f,
     };
 
-    //透過設定
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // attribute属性を有効にする
     glEnableVertexAttribArray(_positionLocation);
@@ -60,13 +60,17 @@ void LAppSprite::Render() const
     // uniform属性の登録
     glUniform1i(_textureLocation, 0);
 
+    // 画面サイズを取得する
+    int maxWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+    int maxHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+
     // 頂点データ
     float positionVertex[] =
     {
-        (_rect.right - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.up  - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.left  - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.up  - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.left  - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.down - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.right - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.down - _maxHeight * 0.5f) / (_maxHeight * 0.5f)
+        (_rect.right - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.up   - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.left  - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.up   - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.left  - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.down - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.right - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.down - maxHeight * 0.5f) / (maxHeight * 0.5f)
     };
 
     // attribute属性を登録
@@ -82,6 +86,8 @@ void LAppSprite::Render() const
 
 void LAppSprite::RenderImmidiate(GLuint textureId, const GLfloat uvVertex[8]) const
 {
+    glEnable(GL_TEXTURE_2D);
+
     // attribute属性を有効にする
     glEnableVertexAttribArray(_positionLocation);
     glEnableVertexAttribArray(_uvLocation);
@@ -89,13 +95,17 @@ void LAppSprite::RenderImmidiate(GLuint textureId, const GLfloat uvVertex[8]) co
     // uniform属性の登録
     glUniform1i(_textureLocation, 0);
 
+    // 画面サイズを取得する
+    int maxWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+    int maxHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+
     // 頂点データ
     float positionVertex[] =
     {
-        (_rect.right - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.up - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.left - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.up - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.left - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.down - _maxHeight * 0.5f) / (_maxHeight * 0.5f),
-        (_rect.right - _maxWidth * 0.5f) / (_maxWidth * 0.5f), (_rect.down - _maxHeight * 0.5f) / (_maxHeight * 0.5f)
+        (_rect.right - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.up - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.left - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.up - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.left - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.down - maxHeight * 0.5f) / (maxHeight * 0.5f),
+        (_rect.right - maxWidth * 0.5f) / (maxWidth * 0.5f), (_rect.down - maxHeight * 0.5f) / (maxHeight * 0.5f)
     };
 
     // attribute属性を登録
@@ -111,8 +121,11 @@ void LAppSprite::RenderImmidiate(GLuint textureId, const GLfloat uvVertex[8]) co
 
 bool LAppSprite::IsHit(float pointX, float pointY) const
 {
+    // 画面高さを取得する
+    int maxHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+
     //Y座標は変換する必要あり
-    float y = _maxHeight - pointY;
+    float y = maxHeight - pointY;
 
     return (pointX >= _rect.left && pointX <= _rect.right && y <= _rect.up && y >= _rect.down);
 }
@@ -123,10 +136,4 @@ void LAppSprite::SetColor(float r, float g, float b, float a)
     _spriteColor[1] = g;
     _spriteColor[2] = b;
     _spriteColor[3] = a;
-}
-
-void LAppSprite::SetWindowSize(int width, int height)
-{
-    _maxWidth = width;
-    _maxHeight = height;
 }

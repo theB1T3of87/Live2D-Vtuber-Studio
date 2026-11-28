@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Live2DVtuberStudio"
-include(":app")
+include(":app", ":CommonData", ":OpenSeeFaceProcess", ":MediapipeFaceLandmark")

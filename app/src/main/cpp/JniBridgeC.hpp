@@ -5,9 +5,7 @@
  * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
  */
 
-#pragma once
-#include <Type/csmVector.hpp>
-#include <Type/csmString.hpp>
+ #pragma once
 
 /**
 * @brief Jni Bridge Class
@@ -15,11 +13,6 @@
 class JniBridgeC
 {
 public:
-    /**
-    * @brief Assets 取得
-    */
-    static Csm::csmVector<Csm::csmString> GetAssetList(const Csm::csmString& path);
-
     /**
     * @brief Javaからファイル読み込み
     */
@@ -29,15 +22,8 @@ public:
     * @brief アプリをバックグラウンドに移動
     */
     static void MoveTaskToBack();
-    static Csm::csmString GetModelDirectory();
-    static Csm::csmString GetModelJsonFile();
-    struct FaceTrackingData
-    {
-        bool enabled;
-        float angleX, angleY, angleZ;
-        float eyeLOpen, eyeROpen, mouthForm, mouthOpen;
-        float gazeX, gazeY;
-    };
-    static FaceTrackingData GetFaceTrackingData();
-
+    static void OnLoadError();
+    static void OnLoadDone();
+    static void OnLoadOneMotion(const char* motionGroup, signed int index, const char* motionName);
+    static void OnLoadOneExpression(const char *expressionName, signed int index);
 };

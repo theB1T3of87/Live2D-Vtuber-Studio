@@ -27,18 +27,22 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.random.Random
+import com.facecapture.sdk.PipelineFaceTracker
+import com.live2d.demo.JniBridgeJava
 
 class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     private lateinit var windowManager: WindowManager
     private lateinit var renderer: CharacterRenderer
-    private var faceTrackingController: FaceTrackingController? = null
+    private var faceTracker: PipelineFaceTracker? = null
+    private val avatarAdapter = Live2DAvatarAdapter()
     private lateinit var settings: Settings
     private lateinit var animMapping: AnimMapping
     private lateinit var controller: CompanionController
@@ -136,7 +140,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // LifecycleService must receive this call so its Lifecycle reaches STARTED.
-        // CameraX bindToLifecycle(this, ...) will otherwise never activate the camera.
+        // The imported VirtualFaceCapture pipeline owns a Camera2 capture thread.
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_SNACK -> dropSnack()
@@ -220,7 +224,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
         }
 
-        val initiallyTouchable = renderer !is Live2DRenderer
+        val initiallyTouchable = renderer !is Live2DOverlayRenderer
         params = WindowManager.LayoutParams(
             spriteWidthPx,
             spriteHeightPx,
@@ -249,9 +253,22 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun createRenderer(): CharacterRenderer {
         val entry = Live2DModels.resolve(this, settings.modelId)
             ?: return PlaceholderRenderer()
-        return Live2DRenderer(this, entry.dir, entry.jsonFile) {
-            handler.post { markOverlayReady() }
-        }
+        return Live2DOverlayRenderer(
+            this,
+            entry.dir,
+            entry.jsonFile,
+            onReady = { handler.post { markOverlayReady() } },
+            onError = { handler.post { markOverlayFailed() } },
+        )
+    }
+
+    private fun markOverlayFailed() {
+        hideLoading()
+        Toast.makeText(
+            this,
+            "Não foi possível carregar o modelo. Verifique o model3.json, o .moc3 e as texturas PNG.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     private fun markOverlayReady() {
@@ -274,13 +291,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         }
         windowManager.addView(spinner, loadingParams)
         loadingView = spinner
-        handler.postDelayed(hideLoadingRunnable, LOADING_TIMEOUT_MS)
     }
 
-    private val hideLoadingRunnable = Runnable { hideLoading() }
-
     private fun hideLoading() {
-        handler.removeCallbacks(hideLoadingRunnable)
         loadingView?.let { runCatching { windowManager.removeView(it) } }
         loadingView = null
     }
@@ -290,8 +303,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val keepY = params.y
         removeSnack()
         hideLoading()
-        faceTrackingController?.stop()
-        faceTrackingController = null
+        stopFaceTracking()
         renderer.dispose()
         overlayView?.let { runCatching { windowManager.removeView(it) } }
         overlayView = null
@@ -333,22 +345,68 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         handler.postDelayed(hideTrackingStatusRunnable, 3_000L)
     }
 
+    private fun stopFaceTracking() {
+        val active = faceTracker
+        faceTracker = null
+        if (active != null) {
+            runCatching { active.release() }
+                .onFailure { Log.e("OverlayService", "Could not stop VirtualFaceCapture tracker", it) }
+        }
+        avatarAdapter.reset()
+        if (active != null && renderer is Live2DOverlayRenderer) {
+            runCatching {
+                JniBridgeJava.nativeAutoBlinkEyes(true)
+                JniBridgeJava.nativeProjectEyeLOpen(1f)
+                JniBridgeJava.nativeProjectEyeROpen(1f)
+                JniBridgeJava.nativeProjectMouthForm(0f)
+                JniBridgeJava.nativeProjectMouthOpenY(0f)
+                JniBridgeJava.nativeModelEulerParameters(0f, 0f, 0f)
+                JniBridgeJava.nativeProjectEyeBallX(0f)
+                JniBridgeJava.nativeProjectEyeBallY(0f)
+            }.onFailure { Log.w("OverlayService", "Could not reset Cubism tracking parameters", it) }
+        }
+    }
+
     private fun updateFaceTracking() {
-        faceTrackingController?.stop()
-        faceTrackingController = null
+        stopFaceTracking()
         updateTrackingStatus(null)
-        val liveRenderer = renderer as? Live2DRenderer
-        if (!settings.faceTrackingEnabled || ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED || liveRenderer == null) {
-            liveRenderer?.setFaceTrackingData(null)
+
+        if (!settings.faceTrackingEnabled || renderer !is Live2DOverlayRenderer) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            updateTrackingStatus("Permissão da câmera necessária")
             return
         }
-        updateTrackingStatus("Iniciando…")
-        faceTrackingController = FaceTrackingController(
-            this,
-            this,
-            onTracking = { data -> liveRenderer.setFaceTrackingData(data) },
-            onStatus = ::updateTrackingStatus,
-        ).also { it.start() }
+
+        updateTrackingStatus("Iniciando rastreamento…")
+        val tracker = PipelineFaceTracker(applicationContext)
+        val initialized = runCatching { tracker.initialize() }.getOrElse {
+            Log.e("OverlayService", "VirtualFaceCapture initialization failed", it)
+            false
+        }
+        if (!initialized) {
+            runCatching { tracker.release() }
+            updateTrackingStatus("Falha ao inicializar")
+            return
+        }
+
+        tracker.useDirectYuvMode = true
+        runCatching { JniBridgeJava.nativeAutoBlinkEyes(false) }
+        tracker.onFaceCaptureFrame = { blendShapes, headPose ->
+            avatarAdapter.onFrame(blendShapes, headPose)
+        }
+        tracker.onFpsUpdate = { fps ->
+            if (fps > 0f) handler.post {
+                if (faceTracker === tracker) updateTrackingStatus("Rastreando · ${fps.toInt()} FPS")
+            }
+        }
+
+        faceTracker = tracker
+        runCatching { tracker.start() }
+            .onFailure {
+                Log.e("OverlayService", "VirtualFaceCapture could not start Camera2", it)
+                stopFaceTracking()
+                updateTrackingStatus("Falha ao abrir a câmera")
+            }
     }
 
     private fun applySettings() {
@@ -653,8 +711,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         settings.unregisterListener(this)
-        faceTrackingController?.stop()
-        faceTrackingController = null
+        stopFaceTracking()
         settings.savePosition(params.x, params.y)
         removeSnack()
         dismissRadialMenu()
@@ -677,7 +734,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         private const val PET_MS = 400L
         private const val EAT_MS = 1600L
         private const val PET_SCREEN_FRACTION = 0.7f
-        private const val LOADING_TIMEOUT_MS = 8000L
         private const val SCALE_STEP = 0.5f
         private const val IDLE_ANIM_MIN_MS = 10_000L
         private const val IDLE_ANIM_MAX_MS = 22_000L
