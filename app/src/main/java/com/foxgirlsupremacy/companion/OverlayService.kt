@@ -291,13 +291,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         }
         windowManager.addView(spinner, loadingParams)
         loadingView = spinner
-        handler.postDelayed(hideLoadingRunnable, LOADING_TIMEOUT_MS)
     }
 
-    private val hideLoadingRunnable = Runnable { hideLoading() }
-
     private fun hideLoading() {
-        handler.removeCallbacks(hideLoadingRunnable)
         loadingView?.let { runCatching { windowManager.removeView(it) } }
         loadingView = null
     }
@@ -738,7 +734,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         private const val PET_MS = 400L
         private const val EAT_MS = 1600L
         private const val PET_SCREEN_FRACTION = 0.7f
-        private const val LOADING_TIMEOUT_MS = 8000L
         private const val SCALE_STEP = 0.5f
         private const val IDLE_ANIM_MIN_MS = 10_000L
         private const val IDLE_ANIM_MAX_MS = 22_000L
