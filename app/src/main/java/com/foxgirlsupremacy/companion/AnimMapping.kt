@@ -65,10 +65,10 @@ class AnimMapping(
         const val MAX_WEIGHT = 5
 
         val ACTIONS = linkedMapOf(
-            "IDLE" to "Idle",
-            "PET" to "Pet",
-            "FEED" to "Feed",
-            "TALK" to "Talk",
+            "IDLE" to "Ocioso",
+            "PET" to "Carinho",
+            "FEED" to "Alimentar",
+            "TALK" to "Falar",
         )
 
         fun motionKey(group: String, index: Int) = "m¦$group¦$index"
