@@ -7,6 +7,7 @@
 
 #include "LAppTextureManager.hpp"
 #include <iostream>
+#include <climits>
 #define STBI_NO_STDIO
 #define STBI_ONLY_PNG
 #define STB_IMAGE_IMPLEMENTATION
@@ -33,15 +34,21 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
         }
     }
 
-    GLuint textureId;
-    int width, height, channels;
-    unsigned int size;
-    unsigned char* png;
-    unsigned char* address;
+    GLuint textureId = 0;
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    unsigned int size = 0;
+    unsigned char* png = nullptr;
+    unsigned char* address = LAppPal::LoadFileAsBytes(fileName, &size);
 
-    address = LAppPal::LoadFileAsBytes(fileName, &size);
+    if (address == nullptr || size == 0 || size > static_cast<unsigned int>(INT_MAX))
+    {
+        LAppPal::PrintLogLn("[Live2D] Texture file is missing or invalid: %s", fileName.c_str());
+        LAppPal::ReleaseBytes(address);
+        return nullptr;
+    }
 
-    // png情報を取得する
     png = stbi_load_from_memory(
         address,
         static_cast<int>(size),
@@ -49,6 +56,15 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
         &height,
         &channels,
         STBI_rgb_alpha);
+
+    if (png == nullptr || width <= 0 || height <= 0)
+    {
+        LAppPal::PrintLogLn("[Live2D] Failed to decode PNG texture: %s", fileName.c_str());
+        if (png != nullptr) stbi_image_free(png);
+        LAppPal::ReleaseBytes(address);
+        return nullptr;
+    }
+
     {
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
         unsigned int* fourBytes = reinterpret_cast<unsigned int*>(png);
@@ -62,12 +78,29 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
 
     // OpenGL用のテクスチャを生成する
     glGenTextures(1, &textureId);
+    if (textureId == 0)
+    {
+        LAppPal::PrintLogLn("[Live2D] OpenGL could not allocate texture: %s", fileName.c_str());
+        stbi_image_free(png);
+        LAppPal::ReleaseBytes(address);
+        return nullptr;
+    }
     glBindTexture(GL_TEXTURE_2D, textureId);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, png);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    const GLenum textureError = glGetError();
+    if (textureError != GL_NO_ERROR)
+    {
+        LAppPal::PrintLogLn("[Live2D] OpenGL texture upload failed (%u): %s", textureError, fileName.c_str());
+        glDeleteTextures(1, &textureId);
+        stbi_image_free(png);
+        LAppPal::ReleaseBytes(address);
+        return nullptr;
+    }
 
     // 解放処理
     stbi_image_free(png);
