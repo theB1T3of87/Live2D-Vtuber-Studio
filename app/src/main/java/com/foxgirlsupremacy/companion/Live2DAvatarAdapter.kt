@@ -18,6 +18,7 @@ import kotlin.math.exp
  */
 class Live2DAvatarAdapter(
     private val dispatchToGl: (() -> Unit) -> Unit,
+    private val settings: Settings,
 ) {
     private class AdaptiveAngleNormalizer(
         private val defaultNegativeRange: Float,
@@ -48,14 +49,19 @@ class Live2DAvatarAdapter(
         }
     }
 
-    private class SmoothValue(private val timeConstantMs: Float) {
+    private class SmoothValue(private val baseTimeConstantMs: Float) {
         private var current = 0f
         private var initialized = false
 
-        fun update(target: Float, deltaMs: Float): Float {
+        fun update(target: Float, deltaMs: Float, smoothing: Float): Float {
             if (!initialized) {
                 current = target
                 initialized = true
+                return current
+            }
+            val timeConstantMs = baseTimeConstantMs * smoothing.coerceIn(0f, 4f)
+            if (timeConstantMs <= 0.01f) {
+                current = target
                 return current
             }
             val alpha = (1f - exp(-deltaMs.coerceIn(1f, 100f) / timeConstantMs))
@@ -137,15 +143,23 @@ class Live2DAvatarAdapter(
         val rightEyeY = blendShapes.eyeLookUpRight - blendShapes.eyeLookDownRight
         val gazeYTarget = ((leftEyeY + rightEyeY) * 0.5f).coerceIn(-1f, 1f)
 
-        val pitchValue = smoothPitch.update(pitchTarget, deltaMs)
-        val yawValue = smoothYaw.update(yawTarget, deltaMs)
-        val rollValue = smoothRoll.update(rollTarget, deltaMs)
-        val eyeLeft = smoothEyeLeft.update(eyeLeftTarget, deltaMs)
-        val eyeRight = smoothEyeRight.update(eyeRightTarget, deltaMs)
-        val mouthForm = smoothMouthForm.update(mouthFormTarget, deltaMs)
-        val mouthOpen = smoothMouthOpen.update(mouthOpenTarget, deltaMs)
-        val gazeX = smoothGazeX.update(gazeXTarget, deltaMs)
-        val gazeY = smoothGazeY.update(gazeYTarget, deltaMs)
+        // 50% keeps the original filter response. 0% is immediate; 100%
+        // increases the filter time constant without touching tracking input.
+        val overall = settings.smoothingOverall / 50f
+        val headSmooth = overall * settings.smoothingHead / 50f
+        val eyeSmooth = overall * settings.smoothingEyes / 50f
+        val mouthSmooth = overall * settings.smoothingMouth / 50f
+        val gazeSmooth = overall * settings.smoothingGaze / 50f
+
+        val pitchValue = smoothPitch.update(pitchTarget, deltaMs, headSmooth)
+        val yawValue = smoothYaw.update(yawTarget, deltaMs, headSmooth)
+        val rollValue = smoothRoll.update(rollTarget, deltaMs, headSmooth)
+        val eyeLeft = smoothEyeLeft.update(eyeLeftTarget, deltaMs, eyeSmooth)
+        val eyeRight = smoothEyeRight.update(eyeRightTarget, deltaMs, eyeSmooth)
+        val mouthForm = smoothMouthForm.update(mouthFormTarget, deltaMs, mouthSmooth)
+        val mouthOpen = smoothMouthOpen.update(mouthOpenTarget, deltaMs, mouthSmooth)
+        val gazeX = smoothGazeX.update(gazeXTarget, deltaMs, gazeSmooth)
+        val gazeY = smoothGazeY.update(gazeYTarget, deltaMs, gazeSmooth)
 
         dispatchToGl {
             JniBridgeJava.nativeAutoBlinkEyes(false)
