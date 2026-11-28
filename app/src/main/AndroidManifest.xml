@@ -21,7 +21,8 @@
 
         <activity
             android:name=".StudioActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".MainActivity"
