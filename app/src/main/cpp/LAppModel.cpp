@@ -615,7 +615,7 @@ CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, 
     return StartMotion(group, no, priority, onFinishedMotionHandler, onBeganMotionHandler);
 }
 
-Csm::csmBool LAppModel::IsRenderable() const
+Csm::csmBool LAppModel::IsRenderable()
 {
     return _model != NULL && _initialized && _texturesReady &&
         GetRenderer<Rendering::CubismRenderer_OpenGLES2>() != NULL;
