@@ -1,0 +1,105 @@
+package com.foxgirlsupremacy.companion
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.example.commondata.ARKitBlendShapes
+import com.example.commondata.HeadPoseData
+import com.facecapture.sdk.PipelineFaceTracker
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Lifecycle wrapper around the pinned VirtualFaceCapture PipelineFaceTracker.
+ * The reference pipeline owns Camera2, YUV frame delivery, MNN inference,
+ * 478 landmarks, ARKit-52 extraction, calibration and smoothing.
+ */
+class VirtualFaceCaptureController(
+    context: Context,
+    private val onFrame: (ARKitBlendShapes, HeadPoseData) -> Unit,
+    private val onStatus: (String) -> Unit = {},
+    private val onFps: (Float) -> Unit = {},
+    private val onCalibration: (Boolean) -> Unit = {},
+) {
+    private val appContext = context.applicationContext
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val tracker = PipelineFaceTracker(appContext)
+    private val stopped = AtomicBoolean(false)
+    private val initialized = AtomicBoolean(false)
+
+    fun start() {
+        if (stopped.get()) return
+        main.post { onStatus("Inicializando VirtualFaceCapture…") }
+        worker.execute {
+            try {
+                if (!tracker.hasPermission()) {
+                    main.post { onStatus("Permissão da câmera não concedida") }
+                    return@execute
+                }
+                if (!tracker.initialize()) {
+                    main.post { onStatus("Falha ao inicializar MNN / face tracker") }
+                    return@execute
+                }
+                initialized.set(true)
+
+                tracker.onFaceCaptureFrame = { blendShapes, headPose ->
+                    if (!stopped.get()) {
+                        onFrame(blendShapes, headPose)
+                        main.post { onStatus("Rosto detectado") }
+                    }
+                }
+                tracker.onFpsUpdate = { fps ->
+                    if (!stopped.get()) main.post { onFps(fps) }
+                }
+                tracker.onCalibrationStatusUpdate = { calibrating ->
+                    if (!stopped.get()) main.post {
+                        onCalibration(calibrating)
+                        if (calibrating) onStatus("Calibrando posição neutra…")
+                    }
+                }
+
+                if (!stopped.get()) {
+                    tracker.start()
+                    main.post { if (!stopped.get()) onStatus("Câmera ativa; procurando rosto…") }
+                } else {
+                    tracker.release()
+                    initialized.set(false)
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "VirtualFaceCapture startup failed", error)
+                main.post { onStatus("Erro no VirtualFaceCapture: ${error.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    fun recalibrate() {
+        if (stopped.get() || !initialized.get()) return
+        worker.execute {
+            runCatching { tracker.resetAdaptiveBaseline() }
+                .onFailure { Log.e(TAG, "Could not reset face calibration", it) }
+        }
+    }
+
+    fun stop() {
+        if (!stopped.compareAndSet(false, true)) return
+        worker.execute {
+            runCatching {
+                if (initialized.get()) tracker.release()
+            }.onFailure { Log.e(TAG, "VirtualFaceCapture shutdown failed", it) }
+            initialized.set(false)
+            worker.shutdown()
+            main.post {
+                onFrame(ARKitBlendShapes(), HeadPoseData())
+                onStatus("Rastreamento desligado")
+                onFps(0f)
+                onCalibration(false)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "VirtualFaceCapture"
+    }
+}
