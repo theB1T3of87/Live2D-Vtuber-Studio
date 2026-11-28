@@ -189,6 +189,13 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         }
     }
 
+    if (_model == NULL)
+    {
+        LAppPal::PrintLogLn("[Live2D] Model settings do not reference a loadable .moc3 model.");
+        _updating = false;
+        return;
+    }
+
     //Expression
     if (_modelSetting->GetExpressionCount() > 0)
     {
@@ -199,6 +206,7 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
             csmString path = _modelSetting->GetExpressionFileName(i);
             path = _modelHomeDir + path;
 
+            size = 0;
             buffer = CreateBuffer(path.GetRawString(), &size);
             ACubismMotion* motion = (buffer != NULL && size > 0)
                 ? LoadExpression(buffer, size, name.GetRawString()) : NULL;
@@ -226,6 +234,7 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         csmString path = _modelSetting->GetPhysicsFileName();
         path = _modelHomeDir + path;
 
+        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
         if (buffer != NULL && size > 0) LoadPhysics(buffer, size);
         if (_physics != nullptr)
@@ -242,6 +251,7 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
         csmString path = _modelSetting->GetPoseFileName();
         path = _modelHomeDir + path;
 
+        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
         if (buffer != NULL && size > 0) LoadPose(buffer, size);
         if (_pose != nullptr)
@@ -286,6 +296,7 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
     {
         csmString path = _modelSetting->GetUserDataFile();
         path = _modelHomeDir + path;
+        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
         if (buffer != NULL && size > 0) LoadUserData(buffer, size);
         if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
@@ -374,6 +385,7 @@ void LAppModel::PreloadMotionGroup(const csmChar* group)
 
         csmByte* buffer;
         csmSizeInt size;
+        size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
         CubismMotion* tmpMotion = (buffer != NULL && size > 0)
             ? static_cast<CubismMotion*>(LoadMotion(buffer, size, name.GetRawString(), NULL, NULL, _modelSetting, group, i))
@@ -551,10 +563,13 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
         csmString path = fileName;
         path = _modelHomeDir + path;
 
-        csmByte* buffer;
-        csmSizeInt size;
+        csmByte* buffer = NULL;
+        csmSizeInt size = 0;
         buffer = CreateBuffer(path.GetRawString(), &size);
-        motion = static_cast<CubismMotion*>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler, onBeganMotionHandler, _modelSetting, group, no));
+        if (buffer != NULL && size > 0)
+        {
+            motion = static_cast<CubismMotion*>(LoadMotion(buffer, size, NULL, onFinishedMotionHandler, onBeganMotionHandler, _modelSetting, group, no));
+        }
 
         if (motion)
         {
@@ -562,7 +577,7 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
             autoDelete = true; // 終了時にメモリから削除
         }
 
-        DeleteBuffer(buffer, path.GetRawString());
+        if (buffer != NULL) DeleteBuffer(buffer, path.GetRawString());
     }
     else
     {
@@ -578,11 +593,13 @@ CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt
         path = _modelHomeDir + path;
     }
 
+    if (motion == NULL) return InvalidMotionQueueEntryHandleValue;
+
     if (_debugMode)
     {
         LAppPal::PrintLogLn("[APP]start motion: [%s_%d]", group, no);
     }
-    return  _motionManager->StartMotionPriority(motion, autoDelete, priority);
+    return _motionManager->StartMotionPriority(motion, autoDelete, priority);
 }
 
 CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
@@ -649,7 +666,7 @@ void LAppModel::SetExpression(const csmChar* expressionID)
         LAppPal::PrintLogLn("[APP]expression: [%s]", expressionID);
     }
 
-    if (motion != NULL)
+    if (motion != NULL && _expressionManager != NULL)
     {
         _expressionManager->StartMotion(motion, false);
     }
@@ -694,6 +711,9 @@ void LAppModel::ReloadRenderer()
 void LAppModel::SetupTextures()
 {
     if (_modelSetting == NULL || _model == NULL) return;
+    LAppTextureManager* textureManager = LAppDelegate::GetInstance()->GetTextureManager();
+    if (textureManager == NULL) return;
+
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
         // テクスチャ名が空文字だった場合はロード・バインド処理をスキップ
@@ -706,7 +726,7 @@ void LAppModel::SetupTextures()
         csmString texturePath = _modelSetting->GetTextureFileName(modelTextureNumber);
         texturePath = _modelHomeDir + texturePath;
 
-        LAppTextureManager::TextureInfo* texture = LAppDelegate::GetInstance()->GetTextureManager()->CreateTextureFromPngFile(texturePath.GetRawString());
+        LAppTextureManager::TextureInfo* texture = textureManager->CreateTextureFromPngFile(texturePath.GetRawString());
         if (texture == NULL)
         {
             LAppPal::PrintLogLn("[Live2D] Skipping unavailable texture: %s", texturePath.GetRawString());
