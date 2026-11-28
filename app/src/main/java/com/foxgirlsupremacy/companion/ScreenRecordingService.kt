@@ -153,8 +153,9 @@ class ScreenRecordingService : Service() {
         try { active?.release() } catch (_: Throwable) { }
         virtualDisplay?.release()
         virtualDisplay = null
-        projection?.stop()
+        val activeProjection = projection
         projection = null
+        try { activeProjection?.stop() } catch (_: Throwable) { }
 
         outputUri?.let { uri ->
             try {
