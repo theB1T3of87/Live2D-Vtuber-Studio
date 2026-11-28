@@ -23,6 +23,8 @@ object Live2DModels {
 
         val assets = context.applicationContext.assets
         assets.list(ROOT)?.sorted()?.forEach { folder ->
+            // Hiyori is intentionally not shipped or offered as a bundled demo model.
+            if (folder.equals("hiyori", ignoreCase = true)) return@forEach
             val files = assets.list("$ROOT/$folder") ?: return@forEach
             val json = files.firstOrNull { it.endsWith(".model3.json") } ?: return@forEach
             result[folder] = Entry(folder, "$ROOT/$folder/", json)
@@ -34,6 +36,7 @@ object Live2DModels {
     }
 
     private fun scanImported(dir: File, out: LinkedHashMap<String, Entry>, depth: Int) {
+        if (dir.name.equals("hiyori", ignoreCase = true)) return
         val children = dir.listFiles() ?: return
         val json = children.firstOrNull { it.name.endsWith(".model3.json") }
         if (json != null) {
