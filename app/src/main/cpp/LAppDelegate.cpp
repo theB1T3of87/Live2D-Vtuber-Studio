@@ -164,15 +164,17 @@ void LAppDelegate::SetSceneIndex(int index)
     _SceneIndex = index;
 }
 
-LAppDelegate::LAppDelegate():
-    _cubismOption(),
-    _captured(false),
-    _SceneIndex(0),
-    _mouseX(0.0f),
-    _mouseY(0.0f),
-    _isActive(true),
-    _textureManager(NULL),
-    _view(NULL)
+LAppDelegate::LAppDelegate()
+    : _cubismOption()
+    , _textureManager(NULL)
+    , _view(NULL)
+    , _width(0)
+    , _height(0)
+    , _SceneIndex(0)
+    , _captured(false)
+    , _isActive(true)
+    , _mouseY(0.0f)
+    , _mouseX(0.0f)
 {
     // Setup Cubism
     _cubismOption.LogFunction = LAppPal::PrintMessageLn;
