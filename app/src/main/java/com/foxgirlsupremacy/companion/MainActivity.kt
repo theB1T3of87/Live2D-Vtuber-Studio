@@ -6,12 +6,16 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +47,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sizeValue: TextView
     private lateinit var permissionsText: TextView
     private lateinit var grantButton: MaterialButton
+    private lateinit var minimumFpsSlider: Slider
+    private lateinit var minimumFpsValue: TextView
+    private lateinit var recordButton: MaterialButton
+    private lateinit var audioStatus: TextView
+    private lateinit var audioChoices: RadioGroup
+    private var selectedAudioMode = ScreenRecordingService.AUDIO_NONE
+    private var recording = false
+    private var recordingReceiverRegistered = false
     private var studioLaunchReceiver: BroadcastReceiver? = null
     private var studioLaunchPending = false
 
@@ -68,6 +80,44 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) importModel(uri)
         }
+
+    private val projectionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK && result.data != null) {
+                ScreenRecordingService.start(this, result.resultCode, result.data!!, selectedAudioMode)
+                recording = true
+                recordButton.text = "Parar gravação"
+                audioStatus.text = "Gravação em andamento…"
+            } else {
+                audioStatus.text = "Permissão de captura de tela não concedida."
+            }
+        }
+
+    private val microphonePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) requestScreenCapture()
+            else Toast.makeText(this, "Permissão do microfone negada. Escolha sem áudio.", Toast.LENGTH_LONG).show()
+        }
+
+    private val recordingReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            when (intent?.action) {
+                ScreenRecordingService.ACTION_ERROR -> {
+                    recording = false
+                    recordButton.isEnabled = true
+                    recordButton.text = "Iniciar gravação MP4"
+                    audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: "Falha na gravação."
+                }
+                ScreenRecordingService.ACTION_SAVED -> {
+                    recording = false
+                    recordButton.isEnabled = true
+                    recordButton.text = "Iniciar gravação MP4"
+                    val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
+                    audioStatus.text = if (warning.isBlank()) "Vídeo salvo na galeria!" else "Vídeo salvo, mas atenção: $warning"
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         settings = Settings(this)
@@ -100,6 +150,27 @@ class MainActivity : AppCompatActivity() {
         sizeValue = findViewById(R.id.text_size_value)
         permissionsText = findViewById(R.id.text_permissions)
         grantButton = findViewById(R.id.button_grant)
+        minimumFpsSlider = findViewById(R.id.slider_minimum_tracking_fps)
+        minimumFpsValue = findViewById(R.id.text_minimum_tracking_fps)
+        recordButton = findViewById(R.id.button_record)
+        audioStatus = findViewById(R.id.text_record_status)
+        audioChoices = findViewById(R.id.radio_audio_source)
+        populateAudioChoices()
+        findViewById<MaterialButton>(R.id.button_recalibrate).setOnClickListener {
+            val requested = OverlayService.recalibrate(this)
+            Toast.makeText(
+                this,
+                if (requested) "Recalibrando posição neutra…" else "Ative o personagem e o rastreamento facial primeiro.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        recordButton.setOnClickListener { toggleScreenRecording() }
+        val recordingFilter = IntentFilter().apply {
+            addAction(ScreenRecordingService.ACTION_ERROR)
+            addAction(ScreenRecordingService.ACTION_SAVED)
+        }
+        ContextCompat.registerReceiver(this, recordingReceiver, recordingFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        recordingReceiverRegistered = true
 
         bindControls()
     }
@@ -146,6 +217,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncFromPermissions()
+        recording = ScreenRecordingService.isRecording
+        updateRecordingUi()
 
         if (settings.companionEnabled && permissionsGranted()) {
             OverlayService.start(this)
@@ -158,6 +231,8 @@ class MainActivity : AppCompatActivity() {
         reactionsSwitch.isChecked = settings.reactionsEnabled
         wanderSwitch.isChecked = settings.wanderEnabled
         faceTrackingSwitch.isChecked = settings.faceTrackingEnabled
+        minimumFpsSlider.value = settings.minimumTrackingFps.toFloat()
+        updateMinimumFpsLabel(settings.minimumTrackingFps)
         sizeSlider.value = settings.scale.coerceIn(0.5f, 5.0f)
         updateSizeLabel(settings.scale)
         populateModels()
@@ -205,10 +280,19 @@ class MainActivity : AppCompatActivity() {
             updateSizeLabel(value)
         }
 
+        minimumFpsSlider.addOnChangeListener { _, value, _ ->
+            settings.minimumTrackingFps = value.toInt()
+            updateMinimumFpsLabel(value.toInt())
+        }
+
         grantButton.setOnClickListener { requestMissingPermissions() }
     }
 
     override fun onDestroy() {
+        if (recordingReceiverRegistered) {
+            runCatching { unregisterReceiver(recordingReceiver) }
+            recordingReceiverRegistered = false
+        }
         studioLaunchReceiver?.let { receiver ->
             runCatching { unregisterReceiver(receiver) }
         }
@@ -229,6 +313,72 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSizeLabel(scale: Float) {
         sizeValue.text = "${(scale * 100).toInt()} %"
+    }
+
+    private fun updateMinimumFpsLabel(value: Int) {
+        minimumFpsValue.text = if (value == 0) "Desativado" else "$value FPS"
+    }
+
+    private fun populateAudioChoices() {
+        val choices = listOf(
+            "Sem áudio" to ScreenRecordingService.AUDIO_NONE,
+            "Microfone" to ScreenRecordingService.AUDIO_MIC,
+            "Áudio interno do celular" to ScreenRecordingService.AUDIO_INTERNAL,
+            "Áudio interno + microfone" to ScreenRecordingService.AUDIO_BOTH,
+        )
+        audioChoices.removeAllViews()
+        choices.forEach { (label, mode) ->
+            audioChoices.addView(RadioButton(this).apply {
+                id = View.generateViewId()
+                text = label
+                tag = mode
+                isChecked = mode == selectedAudioMode
+            })
+        }
+        audioChoices.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<RadioButton>(checkedId) ?: return@setOnCheckedChangeListener
+            val mode = selected.tag as? String ?: return@setOnCheckedChangeListener
+            if ((mode == ScreenRecordingService.AUDIO_INTERNAL || mode == ScreenRecordingService.AUDIO_BOTH) &&
+                Build.VERSION.SDK_INT < 29
+            ) {
+                Toast.makeText(this, "Áudio interno requer Android 10 ou superior.", Toast.LENGTH_LONG).show()
+                (0 until group.childCount)
+                    .map { group.getChildAt(it) as RadioButton }
+                    .firstOrNull { it.tag == selectedAudioMode }
+                    ?.let { group.check(it.id) }
+            } else {
+                selectedAudioMode = mode
+            }
+        }
+    }
+
+    private fun toggleScreenRecording() {
+        if (recording) {
+            ScreenRecordingService.stop(this)
+            recordButton.isEnabled = false
+            recordButton.text = "Finalizando…"
+            audioStatus.text = "Salvando vídeo…"
+            return
+        }
+        if (selectedAudioMode != ScreenRecordingService.AUDIO_NONE &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            requestScreenCapture()
+        }
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projectionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun updateRecordingUi() {
+        if (!::recordButton.isInitialized || !::audioStatus.isInitialized) return
+        recordButton.isEnabled = true
+        recordButton.text = if (recording) "Parar gravação" else "Iniciar gravação MP4"
+        if (recording) audioStatus.text = "Gravação em andamento…"
     }
 
     private fun importModel(treeUri: Uri) {

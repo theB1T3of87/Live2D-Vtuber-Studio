@@ -163,6 +163,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                 intent.getIntExtra(EXTRA_INDEX, 0),
             )
             ACTION_PLAY_EXPR -> intent.getStringExtra(EXTRA_NAME)?.let { renderer.playExpression(it) }
+            ACTION_RECALIBRATE_TRACKING -> recalibrateFaceTracking()
         }
 
         return START_STICKY
@@ -359,6 +360,18 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         view.text = "Face tracking · $message"
         // Status hints are transient; the camera and face tracking keep running.
         handler.postDelayed(hideTrackingStatusRunnable, 3_000L)
+    }
+
+    private fun recalibrateFaceTracking() {
+        val liveRenderer = renderer as? VirtualFaceCaptureRenderer
+        val activeTracker = faceTrackingController
+        if (activeTracker == null || liveRenderer == null) {
+            updateTrackingStatus("Ative o rastreamento facial antes de calibrar.")
+            return
+        }
+        activeTracker.recalibrate()
+        liveRenderer.recalibrateAdapter()
+        updateTrackingStatus("Recalibrando posição neutra…")
     }
 
     private fun updateFaceTracking() {
@@ -752,6 +765,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     companion object {
         const val ACTION_STOPPED = "com.foxgirlsupremacy.companion.action.OVERLAY_STOPPED"
+        private const val ACTION_RECALIBRATE_TRACKING = "com.foxgirlsupremacy.companion.action.RECALIBRATE_TRACKING"
         @Volatile var isRunning: Boolean = false
             private set
 
@@ -784,6 +798,12 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
         fun stop(context: Context) {
             context.stopService(Intent(context, OverlayService::class.java))
+        }
+
+        fun recalibrate(context: Context): Boolean {
+            if (!isRunning) return false
+            context.startService(Intent(context, OverlayService::class.java).setAction(ACTION_RECALIBRATE_TRACKING))
+            return true
         }
 
         fun playMotion(context: Context, group: String, index: Int) {

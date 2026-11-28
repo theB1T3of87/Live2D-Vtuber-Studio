@@ -135,6 +135,7 @@ class ScreenRecordingService : Service() {
                 mediaRecorder.surface, null, null
             )
             mediaRecorder.start()
+            isRecording = true
             updateNotification("Gravando tela e áudio • MP4")
         } catch (t: Throwable) {
             sendBroadcast(Intent(ACTION_ERROR).setPackage(packageName).putExtra(
@@ -190,6 +191,7 @@ class ScreenRecordingService : Service() {
                 EXTRA_ERROR, "Não foi possível finalizar o MP4: ${t.message ?: "erro desconhecido"}"
             ))
         } finally {
+            isRecording = false
             stagingVideo?.delete()
             stagingAudio?.delete()
             stagingVideo = null
@@ -296,6 +298,8 @@ class ScreenRecordingService : Service() {
         const val AUDIO_MIC = "mic"
         const val AUDIO_INTERNAL = "internal"
         const val AUDIO_BOTH = "both"
+        @Volatile var isRecording: Boolean = false
+            private set
         private const val CHANNEL_ID = "screen_recording"
         private const val NOTIFICATION_ID = 4207
 
