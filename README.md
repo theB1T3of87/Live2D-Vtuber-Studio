@@ -1,301 +1,301 @@
 # Live2D VTuber Studio
 
 <p align="center">
-  <strong>A native Android Live2D companion and face-tracking studio.</strong><br>
-  Bring a Cubism avatar to your screen as a floating character, or test it in the built-in Studio.
+  <strong>Um aplicativo Android de personagem Live2D flutuante e estúdio de rastreamento facial.</strong><br>
+  Traga seu avatar Cubism para a tela como um personagem flutuante ou teste-o no Estúdio integrado.
 </p>
 
 <p align="center">
-  <em>Created and maintained by <strong>Fox Girl Supremacy</strong></em><br>
-  <em>Open-source application code · Android · Live2D Cubism · On-device face tracking</em>
+  <em>Criado e mantido por <strong>Fox Girl Supremacy</strong></em><br>
+  <em>Código aberto · Android · Live2D Cubism · Rastreamento facial no próprio dispositivo</em>
 </p>
 
-> **Development build:** This repository is the current development workspace. Features and compatibility may change while the app is being tested. The final public release and official download page will be announced separately.
+> **Versão de desenvolvimento:** este repositório é o ambiente atual de desenvolvimento. Recursos e compatibilidade podem mudar durante os testes. O lançamento público e a página oficial de download serão anunciados separadamente.
 
 ---
 
-## Overview
+## Visão geral
 
-**Live2D VTuber Studio** is an Android application for loading Live2D Cubism models, displaying them in a movable floating overlay, and driving their expressions and head movement with on-device facial tracking.
+**Live2D VTuber Studio** é um aplicativo Android para carregar modelos Live2D Cubism, exibi-los em uma janela flutuante que pode ser movida e controlar suas expressões e movimentos de cabeça por meio do rastreamento facial realizado no próprio dispositivo.
 
-The project combines a native Android companion/overlay system with the Live2D Cubism renderer and the face-tracking pipeline from [VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN).
+O projeto combina um sistema nativo de personagem flutuante para Android, o renderizador Live2D Cubism e o mecanismo de rastreamento facial do [VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN).
 
-The app is designed around two main experiences:
+O aplicativo oferece duas experiências principais:
 
-- **Floating Companion:** keep a Live2D character visible above other Android apps, interact with it, and let it move around the screen.
-- **Studio:** preview a model, activate or stop face tracking, check tracking status and FPS, recalibrate, and manually test supported model parameters.
+- **Personagem flutuante:** mantenha um personagem Live2D visível sobre outros aplicativos Android, interaja com ele e permita que ele se movimente pela tela.
+- **Estúdio:** visualize um modelo, inicie ou pare o rastreamento facial, confira o estado do rastreamento e o FPS, recalibre a posição neutra e teste manualmente os parâmetros compatíveis do modelo.
 
-This is an Android application. It is not a desktop VTubing program, a VTube Studio plugin, or a streaming/broadcasting service.
+Este é um aplicativo Android. Ele não é um programa de VTubing para computador, um complemento do VTube Studio nem um serviço de transmissão ao vivo.
 
-## Features
+## Recursos
 
-### Live2D models
+### Modelos Live2D
 
-- Import a model folder using Android's system file picker.
-- Detect Cubism model configuration files (`.model3.json`) in the imported folder structure.
-- Keep imported model files in the app's private storage.
-- Choose between available bundled and imported models.
-- Render models using the integrated Live2D Cubism renderer.
-- Preview the selected model in the Studio and floating overlay.
+- Importe uma pasta de modelo usando o seletor de arquivos do Android.
+- Detecte arquivos de configuração de modelos Cubism (`.model3.json`) na estrutura de pastas importada.
+- Mantenha os arquivos dos modelos importados no armazenamento privado do aplicativo.
+- Escolha entre os modelos incluídos e os modelos importados.
+- Renderize modelos usando o renderizador Live2D Cubism integrado.
+- Visualize o modelo selecionado no Estúdio e na janela flutuante.
 
-**Model compatibility:** use a complete Live2D Cubism model package, including its `.model3.json`, MOC3, textures, physics, motions, expressions, and other referenced files. A model may not use every optional asset. Model creators' own terms still apply.
+**Compatibilidade dos modelos:** utilize um pacote Live2D Cubism completo, incluindo o arquivo `.model3.json`, MOC3, texturas, física, movimentos, expressões e os demais arquivos referenciados. Nem todo modelo utiliza todos os recursos opcionais. As condições de uso definidas pelos criadores dos modelos continuam válidas.
 
-### Floating Companion
+### Personagem flutuante
 
-- Display the selected character above other apps using Android's overlay permission.
-- Drag the character around the screen.
-- Save and restore its last screen position.
-- Adjust character size.
-- Enable or disable companion mode.
-- Enable or disable automatic wandering.
-- Enable or disable interaction reactions.
-- Use a long-press radial menu for companion actions.
-- Enter and leave pet mode.
-- Feed the character using the on-screen snack interaction.
-- Trigger supported model motions and expressions.
-- Play configured idle animations.
+- Exiba o personagem selecionado sobre outros aplicativos usando a permissão de sobreposição do Android.
+- Arraste o personagem pela tela.
+- Salve e restaure sua última posição.
+- Ajuste o tamanho do personagem.
+- Ative ou desative o modo de personagem flutuante.
+- Ative ou desative a movimentação automática.
+- Ative ou desative as reações às interações.
+- Abra um menu radial mantendo o toque pressionado.
+- Entre e saia do modo carinho.
+- Alimente o personagem usando a interação de petisco na tela.
+- Execute movimentos e expressões disponíveis no modelo.
+- Reproduza animações configuradas para o estado ocioso.
 
-### Animation and interaction mapping
+### Associação de animações e interações
 
-The app reads the motions and expressions available in the selected model and lets the user:
+O aplicativo identifica os movimentos e as expressões disponíveis no modelo selecionado e permite:
 
-- Preview a motion or expression.
-- Assign it to one or more companion actions.
-- Configure a relative selection weight.
-- Map animations to **Idle**, **Pet**, **Feed**, and **Talk** actions.
+- Pré-visualizar um movimento ou uma expressão.
+- Associá-los a uma ou mais ações do personagem.
+- Configurar um peso relativo de seleção.
+- Associar animações às ações **Ocioso**, **Carinho**, **Alimentar** e **Falar**.
 
-The available motions and expressions depend on the imported model.
+Os movimentos e as expressões disponíveis dependem do modelo importado.
 
-### Face tracking
+### Rastreamento facial
 
-The active face-tracking pipeline is provided by **VirtualFaceCapture-MNN** and runs locally on the Android device.
+O mecanismo ativo de rastreamento facial é fornecido pelo **VirtualFaceCapture-MNN** e funciona localmente no dispositivo Android.
 
-Supported tracking signals include:
+Sinais de rastreamento compatíveis:
 
-- Head rotation: pitch, yaw, and roll.
-- Left and right eye blinking / openness.
-- Eye gaze direction: horizontal and vertical.
-- Mouth opening.
-- Smile and frown expression signals.
-- Smile-related eye narrowing.
+- Rotação da cabeça: inclinação para frente/trás, esquerda/direita e rotação lateral.
+- Abertura e piscadas dos olhos esquerdo e direito.
+- Direção do olhar: horizontal e vertical.
+- Abertura da boca.
+- Sinais de sorriso e expressão de desagrado.
+- Redução da abertura dos olhos associada ao sorriso.
 
-The app maps these signals to supported Live2D Cubism parameters. The model must contain compatible parameter IDs for each movement to be visible.
+O aplicativo associa esses sinais aos parâmetros compatíveis do Live2D Cubism. Para que cada movimento seja visível, o modelo precisa possuir os IDs de parâmetros correspondentes.
 
-The avatar adapter includes adaptive head-angle normalization and time-based smoothing for head movement, eye movement, gaze, and mouth signals. Smile-related eye narrowing is applied through the eye-open controls; it is not a separate, independently exposed eye-smile parameter.
+O adaptador do avatar utiliza normalização adaptativa dos ângulos da cabeça e suavização baseada no tempo para os movimentos da cabeça, dos olhos, do olhar e da boca. A redução da abertura dos olhos associada ao sorriso é aplicada aos controles de abertura dos olhos; ela não é um parâmetro de sorriso ocular separado.
 
-### Studio
+### Estúdio
 
-- Preview the currently selected Live2D model.
-- Start and stop face tracking.
-- View tracking status.
-- View the reported tracking FPS.
-- View calibration status.
-- Recalibrate the neutral head-pose baseline.
-- Manually test head angles X/Y/Z.
-- Manually test left and right eye openness.
-- Manually test mouth form and mouth opening.
-- Manually test horizontal and vertical eye gaze.
+- Pré-visualize o modelo Live2D selecionado.
+- Inicie e pare o rastreamento facial.
+- Consulte o estado do rastreamento.
+- Consulte a taxa de quadros (FPS) informada pelo rastreador.
+- Consulte o estado da calibração.
+- Recalibre a posição neutra da cabeça.
+- Teste manualmente os ângulos da cabeça X/Y/Z.
+- Teste manualmente a abertura dos olhos esquerdo e direito.
+- Teste manualmente o formato e a abertura da boca.
+- Teste manualmente a direção horizontal e vertical do olhar.
 
-The Studio is also useful for checking whether a model exposes the parameters required by the tracking adapter.
+O Estúdio também ajuda a verificar se o modelo possui os parâmetros necessários para o adaptador de rastreamento.
 
-## Face-tracking pipeline
+## Funcionamento do rastreamento facial
 
-The current integration uses the following high-level flow:
+A integração atual segue este fluxo geral:
 
 ```text
-Android Camera2
-      |
-      v
+Câmera Android (Camera2)
+          |
+          v
 VirtualFaceCapture-MNN
-      |
-      +--> MNN face detection
-      +--> 478-point facial landmarks
-      +--> Head-pose estimation and calibration
-      +--> ARKit-52 blendshape signals
-      |
-      v
+          |
+          +--> Detecção facial MNN
+          +--> Pontos de referência faciais (478 pontos)
+          +--> Estimativa da pose da cabeça e calibração
+          +--> Sinais ARKit-52 (formas de expressão)
+          |
+          v
 Live2DAvatarAdapter
-      |
-      +--> Adaptive head-angle normalization
-      +--> Time-based smoothing
-      +--> Cubism parameter mapping
-      |
-      v
-VirtualFaceCapture Cubism renderer
-      |
-      +--> Floating Companion overlay
-      +--> Studio preview
+          |
+          +--> Normalização adaptativa dos ângulos
+          +--> Suavização baseada no tempo
+          +--> Associação aos parâmetros Cubism
+          |
+          v
+Renderizador Cubism do VirtualFaceCapture
+          |
+          +--> Personagem flutuante
+          +--> Prévia do Estúdio
 ```
 
-The overlay and Studio use the same integrated renderer implementation. Native Cubism operations are dispatched to the renderer's OpenGL thread.
+A janela flutuante e o Estúdio utilizam a mesma implementação integrada do renderizador e o mesmo adaptador de avatar. As operações nativas do Cubism são encaminhadas para a thread OpenGL do renderizador. Os dois modos também utilizam as mesmas configurações persistidas de suavização e taxa de quadros.
 
-For implementation details and the current parameter mapping, see [Face Tracking documentation](docs/FACE_TRACKING.md).
+Para detalhes de implementação e da associação atual de parâmetros, consulte a [documentação de rastreamento facial](docs/FACE_TRACKING.md).
 
-## Integrations and technologies
+## Integrações e tecnologias
 
-| Component | Role in this project |
+| Componente | Função neste projeto |
 |---|---|
-| [VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN) | Integrated Android face-tracking pipeline, camera processing, facial landmarks, head pose, calibration, and ARKit-52 blendshape output. |
-| [Alibaba MNN](https://github.com/alibaba/MNN) | Neural-network inference engine used by the upstream face-tracking project. |
-| [Live2D Cubism SDK](https://www.live2d.com/en/sdk/) | Live2D model runtime, Cubism framework, and rendering integration. |
-| [AndroidX](https://developer.android.com/jetpack/androidx) | Android compatibility and application support libraries. |
-| [Material Components for Android](https://github.com/material-components/material-components-android) | Material UI components used in the native Android interface. |
-| Android Camera2 / Android overlay APIs | Camera access and the floating character window. |
-| OpenGL ES 2.0 | Native Live2D rendering surface. |
+| [VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN) | Mecanismo integrado de rastreamento facial para Android, processamento da câmera, pontos faciais, pose da cabeça, calibração e saída de formas de expressão ARKit-52. |
+| [Alibaba MNN](https://github.com/alibaba/MNN) | Mecanismo de inferência de redes neurais utilizado pelo projeto original de rastreamento facial. |
+| [Live2D Cubism SDK](https://www.live2d.com/en/sdk/) | Execução de modelos Live2D, framework Cubism e integração de renderização. |
+| [AndroidX](https://developer.android.com/jetpack/androidx) | Bibliotecas de compatibilidade e suporte ao aplicativo Android. |
+| [Material Components for Android](https://github.com/material-components/material-components-android) | Componentes visuais utilizados na interface nativa do Android. |
+| APIs Android Camera2 e de sobreposição | Acesso à câmera e criação da janela flutuante. |
+| OpenGL ES 2.0 | Superfície nativa de renderização Live2D. |
 
-### Related upstream references
+### Referências relacionadas
 
-VirtualFaceCapture-MNN credits and draws on work from:
+O VirtualFaceCapture-MNN reconhece e utiliza como referência trabalhos de:
 
-- [OpenSeeFace](https://github.com/emilianavt/OpenSeeFace) — reference for face-tracking post-processing approaches.
-- [Google MediaPipe](https://github.com/google/mediapipe) — upstream project reference for the face-landmark approach.
+- [OpenSeeFace](https://github.com/emilianavt/OpenSeeFace) — referência para abordagens de pós-processamento de rastreamento facial.
+- [Google MediaPipe](https://github.com/google/mediapipe) — referência do projeto original para a abordagem de pontos de referência faciais.
 
-**Important:** the active pipeline in this repository is VirtualFaceCapture-MNN. The app does not use the old MediaPipe Tasks Vision implementation as its active face-tracking engine.
+**Importante:** o mecanismo ativo neste repositório é o VirtualFaceCapture-MNN. O aplicativo não utiliza a antiga implementação MediaPipe Tasks Vision como mecanismo ativo de rastreamento facial.
 
-## Device compatibility
+## Compatibilidade com dispositivos
 
-| Requirement | Support |
+| Requisito | Suporte |
 |---|---|
-| Platform | Android only |
-| Minimum Android version | Android 8.0 (API 26) |
-| CPU architecture | ARM64 (`arm64-v8a`) |
-| Graphics | OpenGL ES 2.0-compatible device |
-| Camera | Camera access required for face tracking |
-| Floating character | Android “Display over other apps” permission required |
-| Notifications | Notification permission may be required on Android 13 and newer |
+| Plataforma | Somente Android |
+| Versão mínima do Android | Android 8.0 (API 26) |
+| Arquitetura de CPU | ARM64 (`arm64-v8a`) |
+| Gráficos | Dispositivo compatível com OpenGL ES 2.0 |
+| Câmera | Acesso à câmera necessário para o rastreamento facial |
+| Personagem flutuante | Permissão do Android para exibir sobre outros aplicativos |
+| Notificações | A permissão pode ser necessária no Android 13 ou superior |
 
-The current Gradle configuration builds the application for **ARM64**. x86 and x86_64 devices/emulators are not included in the configured ABI filters.
+A configuração atual do Gradle compila o aplicativo para **ARM64**. Dispositivos e emuladores x86 e x86_64 não estão incluídos nos filtros de ABI configurados.
 
-### Not currently supported
+### Recursos ainda não compatíveis
 
-- Windows, macOS, or Linux desktop.
-- iOS or iPadOS.
-- x86 / x86_64 Android builds.
-- Direct streaming to Twitch, YouTube, or other platforms.
-- A virtual webcam output for desktop streaming software.
+- Computadores com Windows, macOS ou Linux.
+- iOS ou iPadOS.
+- Compilações Android x86 / x86_64.
+- Transmissão direta para Twitch, YouTube ou outras plataformas.
+- Saída de webcam virtual para programas de transmissão no computador.
 
-A compatible Android device is required. Performance and tracking quality depend on the device's camera, processor, graphics hardware, lighting, and the selected Live2D model.
+É necessário utilizar um dispositivo Android compatível. O desempenho e a qualidade do rastreamento dependem da câmera, do processador, do hardware gráfico, da iluminação e do modelo Live2D selecionado.
 
-## Permissions
+## Permissões
 
-The app may request:
+O aplicativo pode solicitar:
 
-- **Camera:** required to run face tracking.
-- **Display over other apps:** required to show the floating companion.
-- **Notifications:** used for the persistent foreground-service notification on supported Android versions.
+- **Câmera:** necessária para executar o rastreamento facial.
+- **Exibir sobre outros aplicativos:** necessária para mostrar o personagem flutuante.
+- **Notificações:** utilizada pela notificação persistente do serviço em primeiro plano nas versões compatíveis do Android.
 
-Face tracking is processed on-device. The app does not implement a cloud face-tracking service or upload a live camera feed to a project server. The integrated upstream tracker may write a debug frame to the app's private cache, as documented by the upstream project; Android can clear this cache.
+O rastreamento facial é processado no próprio dispositivo. O aplicativo não implementa um serviço de rastreamento facial na nuvem nem envia a imagem ao vivo da câmera para um servidor do projeto. O rastreador integrado pode salvar um quadro de depuração no cache privado do aplicativo, conforme documentado pelo projeto original; o Android pode limpar esse cache.
 
-## Build from source
+## Compilar a partir do código-fonte
 
-### Requirements
+### Requisitos
 
 - JDK 17
 - Android SDK Platform 36
 - Android NDK `28.2.13676358`
 - Gradle wrapper 8.14.3
-- CMake 3.22.1 (and any additional CMake version required by the pinned upstream modules)
-- Git with submodule support
+- CMake 3.22.1 (e qualquer versão adicional exigida pelos módulos originais fixados)
+- Git com suporte a submódulos
 
-### Clone the repository
+### Clonar o repositório
 
-Clone with submodules enabled. The VirtualFaceCapture-MNN submodule is required for the face-tracking and Live2D integration.
+Clone o repositório com os submódulos habilitados. O submódulo VirtualFaceCapture-MNN é necessário para a integração de rastreamento facial e Live2D.
 
 ```bash
 git clone --recurse-submodules https://github.com/theB1T3of87/repo-final.git
 cd repo-final
 ```
 
-If the repository was cloned without submodules, initialize them with:
+Se o repositório foi clonado sem os submódulos, inicialize-os com:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-### Build a debug APK
+### Gerar um APK de depuração
 
-On macOS or Linux:
+No macOS ou Linux:
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-On Windows:
+No Windows:
 
 ```bat
 gradlew.bat :app:assembleDebug
 ```
 
-The generated APK is normally located at:
+O APK gerado normalmente fica em:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open the project in Android Studio to inspect, build, or install it on a connected compatible Android device.
+Abra o projeto no Android Studio para inspecionar, compilar ou instalar o aplicativo em um dispositivo Android compatível conectado.
 
-## Credits and acknowledgements
+## Créditos e agradecimentos
 
-**Fox Girl Supremacy** is the creator and maintainer identity behind Live2D VTuber Studio. The application-specific code, Android interface, companion features, and integration work are developed as part of this project.
+**Fox Girl Supremacy** é a identidade criadora e mantenedora do Live2D VTuber Studio. O código específico do aplicativo, a interface Android, os recursos do personagem flutuante e o trabalho de integração são desenvolvidos como parte deste projeto.
 
-This project also builds on the work of other developers and organizations. Their software, SDKs, models, and licenses remain theirs.
+Este projeto também utiliza o trabalho de outros desenvolvedores e organizações. Os softwares, SDKs, modelos e licenças de terceiros continuam pertencendo aos respectivos titulares.
 
-| Project / creator | Contribution |
+| Projeto / criador | Contribuição |
 |---|---|
-| **Fox Girl Supremacy** | Original application project, Android app development, interface, companion system, and integration work. |
-| [Voine — VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN) | Upstream Android face-capture pipeline and integrated Live2D renderer reference. |
-| [Alibaba — MNN](https://github.com/alibaba/MNN) | Neural-network inference engine used by VirtualFaceCapture-MNN. |
-| [Live2D Inc.](https://www.live2d.com/) | Live2D Cubism SDK, Core, framework, and official sample resources. |
-| [EmilianAvt — OpenSeeFace](https://github.com/emilianavt/OpenSeeFace) | Upstream reference acknowledged by VirtualFaceCapture-MNN. |
-| [Google — MediaPipe](https://github.com/google/mediapipe) | Upstream reference acknowledged by VirtualFaceCapture-MNN; not the active runtime pipeline here. |
+| **Fox Girl Supremacy** | Projeto original do aplicativo, desenvolvimento Android, interface, sistema de personagem flutuante e integrações. |
+| [Voine — VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN) | Mecanismo original de captura facial para Android e referência de integração do renderizador Live2D. |
+| [Alibaba — MNN](https://github.com/alibaba/MNN) | Mecanismo de inferência de redes neurais utilizado pelo VirtualFaceCapture-MNN. |
+| [Live2D Inc.](https://www.live2d.com/) | Live2D Cubism SDK, Core, framework e recursos de exemplo oficiais. |
+| [EmilianAvt — OpenSeeFace](https://github.com/emilianavt/OpenSeeFace) | Referência original reconhecida pelo VirtualFaceCapture-MNN. |
+| [Google — MediaPipe](https://github.com/google/mediapipe) | Referência original reconhecida pelo VirtualFaceCapture-MNN; não é o mecanismo ativo em tempo de execução neste projeto. |
 
-Thank you to the maintainers and contributors of these projects for making their work available.
+Agradecemos aos mantenedores e colaboradores desses projetos por disponibilizarem seus trabalhos.
 
-### Third-party assets
+### Recursos de terceiros
 
-The repository includes or references Live2D sample model assets, including the Hiyori sample. These assets are not original artwork from this application and remain subject to Live2D's applicable sample-data terms.
+O repositório inclui ou referencia modelos de exemplo Live2D, incluindo o modelo Hiyori. Esses recursos não são ilustrações originais deste aplicativo e continuam sujeitos às condições de uso de amostras da Live2D.
 
-If you import a third-party model, you are responsible for complying with its creator's license and usage conditions.
+Ao importar um modelo de terceiros, você é responsável por cumprir a licença e as condições de uso definidas pelo criador.
 
-## License
+## Licença
 
-The application-authored source code is distributed under the [MIT License](LICENSE), except for third-party components, SDKs, sample assets, and files carrying their own license or copyright notices.
+O código-fonte criado especificamente para o aplicativo é distribuído sob a [Licença MIT](LICENSE), exceto por componentes de terceiros, SDKs, recursos de exemplo e arquivos que possuam seus próprios avisos de licença ou direitos autorais.
 
-In particular:
+Em particular:
 
-- VirtualFaceCapture-MNN is distributed under its upstream [Apache License 2.0](https://github.com/Voine/VirtualFaceCapture-MNN/blob/main/LICENSE).
-- Live2D Cubism SDK and Core are governed by Live2D's applicable [Open Software License Agreement](https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html) and related SDK terms.
-- MNN and all other third-party dependencies remain subject to their respective license terms.
-- Sample models and imported Live2D content remain subject to their own usage permissions.
+- VirtualFaceCapture-MNN é distribuído sob a [Licença Apache 2.0](https://github.com/Voine/VirtualFaceCapture-MNN/blob/main/LICENSE) do projeto original.
+- O Live2D Cubism SDK e o Core são regidos pelo [Contrato de Licença de Software Aberto da Live2D](https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html) e pelos termos relacionados do SDK.
+- MNN e todas as demais dependências de terceiros continuam sujeitos às respectivas licenças.
+- Modelos de exemplo e conteúdo Live2D importado continuam sujeitos às próprias permissões de uso.
 
-The MIT license for this repository does **not** replace or override third-party licenses. Review the original license and notice files before redistributing builds or bundled assets.
+A licença MIT deste repositório **não** substitui nem anula licenças de terceiros. Consulte os arquivos de licença e avisos originais antes de redistribuir compilações ou recursos incluídos.
 
-## Project status
+## Estado do projeto
 
-This repository is an active development workspace. The feature set, supported models, device compatibility, and release process may change as testing continues.
+Este repositório é um ambiente de desenvolvimento ativo. Os recursos, modelos compatíveis, dispositivos suportados e o processo de lançamento podem mudar conforme os testes avançam.
 
-The final repository will be prepared after development and validation are complete.
+O repositório final será preparado após a conclusão do desenvolvimento e da validação.
 
 ## Download
 
-**Official download: coming soon.**
+**Download oficial: em breve.**
 
-The official release link will be added here after the application is ready for public distribution. Until then, APKs produced from this development repository should be treated as development builds.
+O link oficial será adicionado aqui quando o aplicativo estiver pronto para distribuição pública. Até lá, os APKs gerados por este repositório devem ser considerados versões de desenvolvimento.
 
-## Contributing and bug reports
+## Contribuições e relatos de problemas
 
-Bug reports, compatibility feedback, and suggestions are welcome through the repository's [Issues](https://github.com/theB1T3of87/repo-final/issues).
+Relatos de erros, informações de compatibilidade e sugestões são bem-vindos na área de [Issues](https://github.com/theB1T3of87/repo-final/issues) do repositório.
 
-When reporting a problem, include:
+Ao relatar um problema, inclua:
 
-- Device model and Android version.
-- Whether the issue occurs in Studio, the floating overlay, or both.
-- The Live2D model being used (if relevant).
-- Steps to reproduce the issue.
-- Relevant build or runtime logs, if available.
+- Modelo do dispositivo e versão do Android.
+- Se o problema ocorre no Estúdio, na janela flutuante ou em ambos.
+- O modelo Live2D utilizado, se for relevante.
+- Etapas para reproduzir o problema.
+- Registros de compilação ou execução relevantes, se disponíveis.
 
 ---
 
 <p align="center">
-  Made with care for the Live2D and VTuber community.
+  Feito com carinho para a comunidade Live2D e VTuber.
 </p>
