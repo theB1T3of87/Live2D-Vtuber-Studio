@@ -1,5 +1,7 @@
 package com.foxgirlsupremacy.companion
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -12,7 +14,9 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 /**
  * Dedicated Live2D studio: previews the selected model, starts/stops the
@@ -204,12 +208,6 @@ class StudioActivity : AppCompatActivity() {
             )
         }
         setContentView(pageScroll)
-        val filter = IntentFilter().apply {
-            addAction(ScreenRecordingService.ACTION_ERROR)
-            addAction(ScreenRecordingService.ACTION_SAVED)
-        }
-        ContextCompat.registerReceiver(this, recordingReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        receiverRegistered = true
     }
 
     private fun addParameter(
