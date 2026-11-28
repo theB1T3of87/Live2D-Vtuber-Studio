@@ -140,6 +140,7 @@ void LAppLive2DManager::OnTap(csmFloat32 x, csmFloat32 y)
     for (csmUint32 i = 0; i < _models.GetSize(); i++)
     {
         LAppModel* model = GetModel(i);
+        if (model == NULL || model->GetModel() == NULL) continue;
         float canvasRatio = model->GetModel()->GetCanvasHeight() / model->GetModel()->GetCanvasWidth();
 
         csmFloat32 adjustedX = x;
