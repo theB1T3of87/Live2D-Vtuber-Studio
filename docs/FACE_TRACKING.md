@@ -2,39 +2,41 @@
 
 ## Active pipeline
 
-`OverlayService.updateFaceTracking()` owns the tracker lifecycle. When the face-tracking preference is enabled and camera permission is granted, it creates `FaceTrackingController(this, this, ...)`.
+`OverlayService.updateFaceTracking()` creates `VirtualFaceCaptureController` when the face-tracking preference is enabled and camera permission is granted. The controller wraps the pinned `PipelineFaceTracker` from the VirtualFaceCapture-MNN submodule.
 
-The controller uses:
+The active data path is:
 
-1. CameraX `ImageAnalysis` with the front camera.
-2. MediaPipe Tasks Vision `FaceLandmarker` in `LIVE_STREAM` mode.
-3. The `face_landmarker.task` model downloaded by `downloadFaceLandmarkerModel` and verified by SHA-256.
-4. A smoothing and neutral-pose stage before values are sent to the renderer.
-5. `Live2DRenderer.setFaceTrackingData()` and the JNI bridge.
-6. `LAppModel::Update()`, which applies the camera values after Cubism motion and physics updates.
+`Camera2 → direct YUV frames → MNN face detection → MNN 478-point landmarks → ARKit-52 blendshapes + calibrated head pose → Live2DAvatarAdapter → JNI → Cubism renderer`
 
-The MNN/VirtualFaceCapture experiment from the reference repository is intentionally not wired into this project. There is only one active camera pipeline.
+The pipeline owns its Camera2 camera, YUV processing stages, inference workers, calibration and FPS reporting. It is not using the former CameraX / MediaPipe implementation.
 
 ## Signal mapping
 
-| MediaPipe signal | Cubism parameter |
+| VirtualFaceCapture signal | Cubism parameter |
 |---|---|
-| Facial transformation matrix | `ParamAngleX`, `ParamAngleY`, `ParamAngleZ` |
+| Relative calibrated head pitch / yaw / roll | `ParamAngleX`, `ParamAngleY`, `ParamAngleZ` |
 | `eyeBlinkLeft`, `eyeBlinkRight` | `ParamEyeLOpen`, `ParamEyeROpen` |
-| `eyeLook*` blendshapes | `ParamEyeBallX`, `ParamEyeBallY` |
+| `eyeLookIn/Out/Up/Down*` | `ParamEyeBallX`, `ParamEyeBallY` |
 | `jawOpen` | `ParamMouthOpenY` |
 | `mouthSmile*`, `mouthFrown*` | `ParamMouthForm` |
 
-A model must contain the corresponding parameter IDs for each movement to be visible. The native model loader logs when a conventional parameter ID is missing.
+`Live2DAvatarAdapter` normalizes the three head-angle axes and dispatches native parameter updates onto the renderer's GL thread. The model must expose the corresponding Cubism parameter IDs for each movement to be visible.
 
-## Camera and lifecycle
+## Renderer and lifecycle
 
-- Frames are rotated upright and intentionally not mirrored before inference.
-- `STRATEGY_KEEP_ONLY_LATEST` and an in-flight guard prevent stale-frame backlogs.
-- The controller reports camera, detector and face-detection status to the overlay.
-- Camera frames are processed locally.
-- The service must be started while Android permits camera foreground-service access.
+- `VirtualFaceCaptureRenderer` hosts the Live2D renderer from the same pinned reference project.
+- The native `LAppView` is created before Cubism initializes its OpenGL shaders; this avoids the initialization-order issue in the reference demo's activity wrapper.
+- The model is loaded through the reference JNI bridge from the app's `live2d` assets or from imported model files in app-private storage.
+- The same renderer implementation is used by the floating overlay and `StudioActivity`.
+- The Studio preview can start and stop tracking, display FPS and calibration state, recalibrate the neutral pose, and manually test head, eye, mouth and gaze parameters.
+- Camera frames are processed locally and are not saved or uploaded by the app.
 
-## Validation still required
+## Validation
 
-The code path is connected, but successful compilation is not proof of working tracking. Test on the target Android phone with an imported model that exposes the conventional Cubism parameters. Verify head X/Y/Z, both eye blinks, gaze, mouth opening and mouth form independently. Record Logcat output if any signal remains static.
+The debug APK has passed the GitHub Actions `:app:assembleDebug` build. This confirms Kotlin and native compilation, not device-level behavior. On the target Android phone, still verify:
+
+1. The selected or imported model appears in Studio and in the floating overlay.
+2. The overlay remains transparent and does not block touches outside the character.
+3. Camera permission, Camera2 startup and MNN inference work on-device.
+4. Head X/Y/Z, eye blinks, gaze, mouth opening and mouth form move the expected model parameters.
+5. Stopping Studio or the overlay releases the camera and native renderer cleanly.
