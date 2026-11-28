@@ -1,47 +1,40 @@
 # Live2D Vtuber Studio
 
-Android app for rendering an imported Live2D Cubism model in a floating overlay, with optional front-camera face tracking.
+Android app for rendering an imported Live2D Cubism model in a floating overlay, with optional front-camera face tracking and a dedicated Studio preview.
 
 ## Current architecture
 
-- Kotlin Android app and a foreground overlay service.
-- Live2D Cubism Native 5 R5 renderer through JNI and OpenGL ES 2.
-- Model import through Android's Storage Access Framework.
-- MediaPipe Face Landmarker in CameraX `LIVE_STREAM` mode for local face tracking.
-- Face pose, eye openness, gaze and mouth values are passed to Cubism after motion and physics updates.
-- The experimental MNN/VirtualFaceCapture integration from the reference repository is intentionally not included in this clean migration.
+- Kotlin Android app with a foreground floating-overlay service.
+- VirtualFaceCapture-MNN, pinned as a Git submodule, for Camera2 YUV capture, MNN face detection, 478-point landmarks, calibrated head pose and ARKit-52 blendshapes.
+- `Live2DAvatarAdapter` maps head pose, eye openness, gaze and mouth signals to Cubism parameters.
+- The VirtualFaceCapture project's Live2D Cubism renderer is hosted through JNI and OpenGL ES 2. The same renderer is used by the overlay and Studio preview.
+- Model import through Android's Storage Access Framework; imported model files are read from app-private storage.
+- The Studio screen previews the selected model and provides tracking start/stop, FPS, calibration status, recalibration and manual parameter controls.
 
-Camera frames are processed locally and are not saved or uploaded by the app.
+Camera frames are processed locally and are not saved or uploaded by the app. Tracking status hints in the overlay are temporary; detailed FPS and parameter monitoring live in Studio.
 
 ## Build requirements
 
 - JDK 17+
-- Android SDK Platform 35
-- Android NDK `26.3.11579264`
-- CMake `3.22.1`
+- Android SDK Platform 36
+- Android NDK `28.2.13676358`
+- CMake `3.18.1` and `3.22.1`
 - Gradle 8.14.3
-- Live2D Cubism SDK for Native 5 R5, supplied separately under its own license.
 
-Place the licensed SDK folder at the repository root as:
-
-`CubismSdkForNative-5-r.5/`
-
-Run `bash scripts/provision-build-assets.sh` before a local build. It downloads the licensed SDK archive from a pinned revision of `repo-base` and copies the two Hiyori sample textures from that archive; it never clones the base repository.
-
-Then open the project in Android Studio and build the `:app:assembleDebug` task, or run:
+Clone with submodules enabled so both VirtualFaceCapture-MNN and its nested MNN dependency are checked out:
 
 ```sh
+git clone --recurse-submodules https://github.com/theB1T3of87/repo-final.git
+cd repo-final
 gradle :app:assembleDebug
 ```
 
-The SDK is a third-party dependency and is not covered by this repository's MIT license. Keep its license and notice files with the SDK.
+The GitHub Actions workflow builds the debug APK with the pinned submodules. The app build uses third-party components with their own licenses, including VirtualFaceCapture-MNN, MNN and Live2D Cubism. Their licenses and notices remain applicable; the repository's MIT license does not replace them.
 
 ## Face tracking
 
-The service starts `FaceTrackingController` directly and binds CameraX to the service lifecycle. The experimental MNN controller is deliberately excluded to avoid having two competing camera pipelines.
-
-See [docs/FACE_TRACKING.md](docs/FACE_TRACKING.md) for the data path and current validation notes.
+See [docs/FACE_TRACKING.md](docs/FACE_TRACKING.md) for the active pipeline, parameter mapping, lifecycle and validation notes.
 
 ## License
 
-Application source code is licensed under the MIT License. Third-party SDKs and sample model assets retain their own licenses and terms.
+Application source code is licensed under the MIT License. Third-party SDKs, libraries and sample model assets retain their own licenses and terms.
