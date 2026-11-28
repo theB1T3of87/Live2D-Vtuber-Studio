@@ -35,7 +35,6 @@ class VirtualFaceCaptureController(
     private val frameDeliveryLock = Any()
     private val settings = Settings(appContext)
     @Volatile private var currentTrackingFps = 0f
-    private val lastStableHeadPose = java.util.concurrent.atomic.AtomicReference<HeadPoseData?>(null)
 
     // Landmark presence below this value is too unreliable to drive an avatar.
     // Keep the last good pose rather than applying a guessed face/pose.
@@ -72,14 +71,11 @@ class VirtualFaceCaptureController(
                         }
                     }
                     if (shouldDeliver) {
-                        val deliveredPose = if (currentTrackingFps >= settings.minimumTrackingFps.toFloat()) {
-                            result.relativeHeadPose.also { lastStableHeadPose.set(it) }
-                        } else {
-                            lastStableHeadPose.get() ?: HeadPoseData()
-                        }
-                        // Preserve responsive mouth/eye tracking while holding
-                        // head motion whenever inference falls below the chosen FPS floor.
-                        onFrame(result.blendShapes, deliveredPose)
+                        // Always forward the newest valid head pose. The old FPS
+                        // threshold froze head movement whenever inference dipped
+                        // below the configured floor, while eyes and mouth kept moving.
+                        // Time-based smoothing in Live2DAvatarAdapter handles uneven FPS.
+                        onFrame(result.blendShapes, result.relativeHeadPose)
                         if (faceReported.compareAndSet(false, true)) {
                             main.post { if (!stopped.get()) onStatus("Rosto detectado") }
                         }
@@ -125,7 +121,6 @@ class VirtualFaceCaptureController(
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         lastDeliveredFrameId.set(-1L)
-        lastStableHeadPose.set(null)
         currentTrackingFps = 0f
         if (initialized.get()) {
             runCatching { tracker.stop() }
