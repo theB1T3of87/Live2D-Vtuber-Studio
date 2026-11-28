@@ -7,13 +7,7 @@ import kotlin.math.max
 import kotlin.math.exp
 
 /**
- * Maps VirtualFaceCapture's calibrated ARKit-52 output to the Cubism parameters
- * exposed by the VirtualFaceCapture Live2D module.
- *
- * Head angles use a time-based low-pass filter so motion stays smooth at
- * different camera frame rates. Facial expression values are filtered
- * separately to avoid adding excessive latency to blinking and talking.
- *
+ * Maps VirtualFaceCapture's calibrated ARKit-52 output to Cubism parameters.
  * All native writes are dispatched onto the renderer's GL thread.
  */
 class Live2DAvatarAdapter(
@@ -48,17 +42,17 @@ class Live2DAvatarAdapter(
         }
     }
 
-    private class SmoothValue(private val timeConstantMs: Float) {
+    private class SmoothValue {
         private var current = 0f
         private var initialized = false
 
-        fun update(target: Float, deltaMs: Float): Float {
+        fun update(target: Float, deltaMs: Float, timeConstantMs: Float): Float {
             if (!initialized) {
                 current = target
                 initialized = true
                 return current
             }
-            val alpha = (1f - exp((-deltaMs.coerceIn(1f, 100f) / timeConstantMs).toDouble()).toFloat())
+            val alpha = (1f - exp((-deltaMs.coerceIn(1f, 100f) / timeConstantMs.coerceAtLeast(1f)).toDouble()).toFloat())
                 .coerceIn(0f, 1f)
             current += (target - current) * alpha
             return current
@@ -74,18 +68,21 @@ class Live2DAvatarAdapter(
     private val yaw = AdaptiveAngleNormalizer(45f, 45f, 15f)
     private val roll = AdaptiveAngleNormalizer(30f, 30f, 10f)
 
-    // A slightly longer time constant removes head jitter without making
-    // intentional turns feel delayed.
-    private val smoothPitch = SmoothValue(105f)
-    private val smoothYaw = SmoothValue(105f)
-    private val smoothRoll = SmoothValue(90f)
+    @Volatile private var smoothingStrength = 1f
 
-    private val smoothMouthForm = SmoothValue(65f)
-    private val smoothMouthOpen = SmoothValue(45f)
-    private val smoothEyeLeft = SmoothValue(45f)
-    private val smoothEyeRight = SmoothValue(45f)
-    private val smoothGazeX = SmoothValue(75f)
-    private val smoothGazeY = SmoothValue(75f)
+    fun setSmoothingStrength(value: Float) {
+        smoothingStrength = value.coerceIn(0.25f, 3f)
+    }
+
+    private val smoothPitch = SmoothValue()
+    private val smoothYaw = SmoothValue()
+    private val smoothRoll = SmoothValue()
+    private val smoothMouthForm = SmoothValue()
+    private val smoothMouthOpen = SmoothValue()
+    private val smoothEyeLeft = SmoothValue()
+    private val smoothEyeRight = SmoothValue()
+    private val smoothGazeX = SmoothValue()
+    private val smoothGazeY = SmoothValue()
 
     private var lastFrameNanos = 0L
 
@@ -94,38 +91,16 @@ class Live2DAvatarAdapter(
         val deltaMs = if (lastFrameNanos == 0L) 16f
             else ((now - lastFrameNanos) / 1_000_000f).coerceIn(1f, 100f)
         lastFrameNanos = now
+        val strength = smoothingStrength
 
-        // Preserve blink tracking, while adding the natural eye narrowing
-        // associated with a smile. The current JNI bridge exposes eye-open
-        // controls rather than independent ParamEyeLSmile/ParamEyeRSmile IDs.
-        val smileEyeLeft = max(
-            blendShapes.eyeSquintLeft,
-            blendShapes.cheekSquintLeft * 0.55f,
-        ).coerceIn(0f, 1f)
-        val smileEyeRight = max(
-            blendShapes.eyeSquintRight,
-            blendShapes.cheekSquintRight * 0.55f,
-        ).coerceIn(0f, 1f)
-
-        val eyeLeftTarget = (
-            (1f - blendShapes.eyeBlinkLeft) * (1f - smileEyeLeft * 0.22f)
-        ).coerceIn(0f, 1f)
-        val eyeRightTarget = (
-            (1f - blendShapes.eyeBlinkRight) * (1f - smileEyeRight * 0.22f)
-        ).coerceIn(0f, 1f)
-
+        val smileEyeLeft = max(blendShapes.eyeSquintLeft, blendShapes.cheekSquintLeft * 0.55f).coerceIn(0f, 1f)
+        val smileEyeRight = max(blendShapes.eyeSquintRight, blendShapes.cheekSquintRight * 0.55f).coerceIn(0f, 1f)
+        val eyeLeftTarget = ((1f - blendShapes.eyeBlinkLeft) * (1f - smileEyeLeft * 0.22f)).coerceIn(0f, 1f)
+        val eyeRightTarget = ((1f - blendShapes.eyeBlinkRight) * (1f - smileEyeRight * 0.22f)).coerceIn(0f, 1f)
         val mouthOpenTarget = blendShapes.jawOpen.coerceIn(0f, 1f)
 
-        // Positive smile drives the mouth-form parameter; frown remains
-        // negative. Jaw opening stays on its own independent parameter.
-        val smileMouth = (
-            (blendShapes.mouthSmileLeft + blendShapes.mouthSmileRight) * 0.5f
-        ).coerceIn(0f, 1f)
-        val frownMouth = (
-            (blendShapes.mouthFrownLeft + blendShapes.mouthFrownRight) * 0.5f
-        ).coerceIn(0f, 1f)
-        // Native Cubism bridge expects MouthForm in [0, 2], with 1 as neutral.
-        // Its build-time patch forwards the positive half to dedicated smile IDs.
+        val smileMouth = ((blendShapes.mouthSmileLeft + blendShapes.mouthSmileRight) * 0.5f).coerceIn(0f, 1f)
+        val frownMouth = ((blendShapes.mouthFrownLeft + blendShapes.mouthFrownRight) * 0.5f).coerceIn(0f, 1f)
         val mouthFormTarget = (1f + smileMouth - frownMouth).coerceIn(0f, 2f)
 
         val pitchTarget = -pitch.normalize(headPose.pitch)
@@ -139,15 +114,15 @@ class Live2DAvatarAdapter(
         val rightEyeY = blendShapes.eyeLookUpRight - blendShapes.eyeLookDownRight
         val gazeYTarget = ((leftEyeY + rightEyeY) * 0.5f).coerceIn(-1f, 1f)
 
-        val pitchValue = smoothPitch.update(pitchTarget, deltaMs)
-        val yawValue = smoothYaw.update(yawTarget, deltaMs)
-        val rollValue = smoothRoll.update(rollTarget, deltaMs)
-        val eyeLeft = smoothEyeLeft.update(eyeLeftTarget, deltaMs)
-        val eyeRight = smoothEyeRight.update(eyeRightTarget, deltaMs)
-        val mouthForm = smoothMouthForm.update(mouthFormTarget, deltaMs)
-        val mouthOpen = smoothMouthOpen.update(mouthOpenTarget, deltaMs)
-        val gazeX = smoothGazeX.update(gazeXTarget, deltaMs)
-        val gazeY = smoothGazeY.update(gazeYTarget, deltaMs)
+        val pitchValue = smoothPitch.update(pitchTarget, deltaMs, 105f * strength)
+        val yawValue = smoothYaw.update(yawTarget, deltaMs, 105f * strength)
+        val rollValue = smoothRoll.update(rollTarget, deltaMs, 90f * strength)
+        val eyeLeft = smoothEyeLeft.update(eyeLeftTarget, deltaMs, 45f * strength)
+        val eyeRight = smoothEyeRight.update(eyeRightTarget, deltaMs, 45f * strength)
+        val mouthForm = smoothMouthForm.update(mouthFormTarget, deltaMs, 65f * strength)
+        val mouthOpen = smoothMouthOpen.update(mouthOpenTarget, deltaMs, 45f * strength)
+        val gazeX = smoothGazeX.update(gazeXTarget, deltaMs, 75f * strength)
+        val gazeY = smoothGazeY.update(gazeYTarget, deltaMs, 75f * strength)
 
         dispatchToGl {
             JniBridgeJava.nativeAutoBlinkEyes(false)
