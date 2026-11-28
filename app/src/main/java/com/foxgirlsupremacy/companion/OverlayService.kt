@@ -11,6 +11,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.os.Build
@@ -175,6 +176,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             .setContentTitle(getString(R.string.notif_title))
             .setContentText(getString(R.string.notif_text))
             .setSmallIcon(R.drawable.ic_notification_logo)
+            .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.live2d_logo))
             .setContentIntent(openApp)
             .addAction(R.drawable.ic_snack, getString(R.string.notif_action_snack), snackIntent)
             .setOngoing(true)
