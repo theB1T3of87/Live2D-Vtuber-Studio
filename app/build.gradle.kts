@@ -12,8 +12,8 @@ android {
         applicationId = "com.foxgirlsupremacy.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5-screen-recorder-preview"
+        versionCode = 6
+        versionName = "0.6-audio-capture"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
