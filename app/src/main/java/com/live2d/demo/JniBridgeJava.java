@@ -10,6 +10,7 @@ package com.live2d.demo;
 import android.app.Activity;
 import android.content.Context;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -102,28 +103,23 @@ public class JniBridgeJava {
     }
 
     public static byte[] LoadFile(String filePath) {
-        InputStream fileData = null;
-        try {
-            if (filePath.startsWith("/")) {
-                fileData = new FileInputStream(filePath);
-            } else {
-                fileData = _context.getAssets().open(filePath);
-            }
-            int fileSize = fileData.available();
-            byte[] fileBuffer = new byte[fileSize];
-            fileData.read(fileBuffer, 0, fileSize);
-            return fileBuffer;
-        } catch (IOException e) {
-            e.printStackTrace();
+        if (filePath == null || filePath.isEmpty() || _context == null) {
+            android.util.Log.e("JniBridgeJava", "LoadFile called without a valid path or context");
             return null;
-        } finally {
-            try {
-                if (fileData != null) {
-                    fileData.close();
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
+        }
+        try (InputStream input = filePath.startsWith("/")
+                ? new FileInputStream(filePath)
+                : _context.getAssets().open(filePath);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[16 * 1024];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                output.write(chunk, 0, count);
             }
+            return output.toByteArray();
+        } catch (IOException e) {
+            android.util.Log.e("JniBridgeJava", "Unable to read model asset: " + filePath, e);
+            return null;
         }
     }
 
