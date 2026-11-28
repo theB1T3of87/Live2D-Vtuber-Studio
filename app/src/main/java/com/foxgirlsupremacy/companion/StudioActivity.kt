@@ -65,7 +65,8 @@ class StudioActivity : AppCompatActivity() {
                 ScreenRecordingService.ACTION_SAVED -> {
                     recording = false
                     recordButton.text = "Iniciar gravação MP4"
-                    audioStatus.text = "Vídeo salvo na galeria!"
+                    val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
+                    audioStatus.text = if (warning.isBlank()) "Vídeo salvo na galeria!" else "Vídeo salvo, mas atenção: $warning"
                 }
             }
         }
@@ -221,8 +222,8 @@ class StudioActivity : AppCompatActivity() {
         val choices = listOf(
             "Sem áudio" to ScreenRecordingService.AUDIO_NONE,
             "Microfone" to ScreenRecordingService.AUDIO_MIC,
-            "Áudio interno do celular (em desenvolvimento)" to ScreenRecordingService.AUDIO_INTERNAL,
-            "Áudio interno + microfone (em desenvolvimento)" to ScreenRecordingService.AUDIO_BOTH
+            "Áudio interno do celular" to ScreenRecordingService.AUDIO_INTERNAL,
+            "Áudio interno + microfone" to ScreenRecordingService.AUDIO_BOTH
         )
         choices.forEach { (label, mode) ->
             val radio = RadioButton(this).apply {
@@ -231,8 +232,8 @@ class StudioActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 tag = mode
                 setOnClickListener {
-                    if (mode == ScreenRecordingService.AUDIO_INTERNAL || mode == ScreenRecordingService.AUDIO_BOTH) {
-                        Toast.makeText(this@StudioActivity, "Captura do áudio interno ainda em desenvolvimento. Use microfone ou sem áudio.", Toast.LENGTH_LONG).show()
+                    if ((mode == ScreenRecordingService.AUDIO_INTERNAL || mode == ScreenRecordingService.AUDIO_BOTH) && android.os.Build.VERSION.SDK_INT < 29) {
+                        Toast.makeText(this@StudioActivity, "Áudio interno requer Android 10 ou superior.", Toast.LENGTH_LONG).show()
                         val previous = (0 until audioChoices.childCount).map { audioChoices.getChildAt(it) as RadioButton }.firstOrNull { it.tag == selectedAudioMode }
                         if (previous != null) audioChoices.check(previous.id)
                     } else selectedAudioMode = mode
@@ -356,7 +357,7 @@ class StudioActivity : AppCompatActivity() {
             audioStatus.text = "Salvando vídeo…"
             return
         }
-        if (selectedAudioMode == ScreenRecordingService.AUDIO_MIC && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (selectedAudioMode != ScreenRecordingService.AUDIO_NONE && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else requestScreenCapture()
     }
