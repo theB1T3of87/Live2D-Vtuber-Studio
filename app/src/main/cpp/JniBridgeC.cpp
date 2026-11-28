@@ -263,7 +263,7 @@ extern "C"
     Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeIsModelLoaded(JNIEnv *env, jclass type)
     {
         LAppModel* model = LAppLive2DManager::GetInstance()->GetModel(0);
-        return (model != NULL && model->GetModel() != NULL) ? JNI_TRUE : JNI_FALSE;
+        return (model != NULL && model->IsRenderable()) ? JNI_TRUE : JNI_FALSE;
     }
 
     JNIEXPORT void JNICALL
