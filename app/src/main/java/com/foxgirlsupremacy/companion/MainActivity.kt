@@ -89,7 +89,14 @@ class MainActivity : AppCompatActivity() {
             importLauncher.launch(null)
         }
         findViewById<MaterialButton>(R.id.button_studio).setOnClickListener {
-            startActivity(Intent(this, StudioActivity::class.java))
+            // Studio and the overlay share one native Cubism singleton.
+            // Stop the overlay first and allow its GL teardown to finish.
+            OverlayService.stop(this)
+            window.decorView.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    startActivity(Intent(this, StudioActivity::class.java))
+                }
+            }, 400L)
         }
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
