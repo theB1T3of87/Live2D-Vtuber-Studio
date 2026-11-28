@@ -63,11 +63,21 @@ class StudioActivity : AppCompatActivity() {
             return
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        val rootScroll = ScrollView(this).apply {
+            isFillViewport = true
+            isSmoothScrollingEnabled = true
             setBackgroundColor(Color.rgb(20, 18, 28))
         }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+            setBackgroundColor(Color.rgb(20, 18, 28))
+        }
+        // FrameLayout supplies the child layout params required by ScrollView.
+        rootScroll.addView(root, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
 
         val title = TextView(this).apply {
             text = "Estúdio Live2D"
@@ -154,16 +164,20 @@ class StudioActivity : AppCompatActivity() {
         actions.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(actions)
 
-        val parameterScroll = ScrollView(this)
         val parameterPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
         }
-        parameterScroll.addView(parameterPanel)
-        root.addView(
-            parameterScroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
+        root.addView(parameterPanel)
+
+
+        val manualTitle = TextView(this).apply {
+            text = "Parâmetros manuais do modelo"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(18), 0, dp(4))
+        }
+        parameterPanel.addView(manualTitle)
 
         addParameter(parameterPanel, "Ângulo X", -1f, 1f, angleX) { angleX = it }
         addParameter(parameterPanel, "Ângulo Y", -1f, 1f, angleY) { angleY = it }
@@ -175,7 +189,7 @@ class StudioActivity : AppCompatActivity() {
         addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
         addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
 
-        setContentView(root)
+        setContentView(rootScroll)
     }
 
     private fun addParameter(
