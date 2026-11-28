@@ -3,7 +3,7 @@ name: Android Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, integrate-virtualfacecapture-studio]
+    branches: [main, integrate-virtualfacecapture-studio, restore/known-good-72b1]
     paths:
       - "app/**"
       - "docs/**"
