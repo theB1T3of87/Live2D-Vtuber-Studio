@@ -3,6 +3,7 @@ package com.foxgirlsupremacy.companion
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
+import android.opengl.GLES20
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
@@ -171,14 +172,17 @@ class Live2DRenderer(
                         NativeCubismBridge.nativeOnSurfaceChanged(targetWidth, targetHeight)
                         resizePending = false
                     }
+                    GLES20.glViewport(0, 0, targetWidth, targetHeight)
+                    GLES20.glClearColor(0f, 0f, 0f, 0f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                     NativeCubismBridge.nativeOnDrawFrame()
+                    if (!EGL14.eglSwapBuffers(display, eglSurface)) {
+                        throw IllegalStateException("eglSwapBuffers failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                    }
                     if (!modelReadyReported && NativeCubismBridge.nativeIsModelLoaded()) {
                         modelReadyReported = true
                         onReady()
-                        Log.i(RENDER_TAG, "Cubism model loaded; overlay can receive touch input")
-                    }
-                    if (!EGL14.eglSwapBuffers(display, eglSurface)) {
-                        throw IllegalStateException("eglSwapBuffers failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                        Log.i(RENDER_TAG, "Cubism renderer is initialized and a frame was presented")
                     }
                     val frameEndNs = System.nanoTime()
 
@@ -232,12 +236,31 @@ class Live2DRenderer(
             val count = IntArray(1)
             if (!EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0) || count[0] == 0) return false
             val contextAttributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
-            val surfaceAttributes = intArrayOf(EGL14.EGL_NONE)
+            val config = configs[0] ?: return false
+            context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
+            if (context == EGL14.EGL_NO_CONTEXT) {
+                Log.e(RENDER_TAG, "eglCreateContext failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                return false
+            }
             androidSurface = Surface(texture)
-            eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], androidSurface, surfaceAttributes, 0)
-            if (context == EGL14.EGL_NO_CONTEXT || eglSurface == EGL14.EGL_NO_SURFACE) return false
-            return EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
+            eglSurface = EGL14.eglCreateWindowSurface(display, config, androidSurface, intArrayOf(EGL14.EGL_NONE), 0)
+            if (eglSurface == EGL14.EGL_NO_SURFACE) {
+                Log.e(RENDER_TAG, "eglCreateWindowSurface failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                return false
+            }
+            if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
+                Log.e(RENDER_TAG, "eglMakeCurrent failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                return false
+            }
+            if (!EGL14.eglSwapInterval(display, 1)) {
+                Log.w(RENDER_TAG, "eglSwapInterval(1) rejected: 0x${Integer.toHexString(EGL14.eglGetError())}")
+            }
+            GLES20.glViewport(0, 0, targetWidth, targetHeight)
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            Log.i(RENDER_TAG, "EGL ready: ${versions[0]}.${versions[1]}, surface=${targetWidth}x${targetHeight}")
+            return true
         }
 
         private fun releaseEgl() {
