@@ -3,7 +3,7 @@ name: Android Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, integrate-virtualfacecapture-studio, feature/auto-overlay-orientation, feature/studio-fps-smoothing, feature/home-recording-calibration-fps]
+    branches: [main, integrate-virtualfacecapture-studio, feature/auto-overlay-orientation, feature/studio-fps-smoothing, feature/home-recording-calibration-fps, fix/recording-head-tracking-model-import]
     paths:
       - "app/**"
       - "docs/**"
