@@ -115,7 +115,10 @@ bool LAppModel::LoadAssets(const csmChar* dir, const csmChar* fileName)
 
         if (SetupModel(setting))
         {
-            CreateRenderer();
+            const csmInt32 renderWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+            const csmInt32 renderHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+            CreateRenderer(renderWidth > 0 ? static_cast<csmUint32>(renderWidth) : 1,
+                           renderHeight > 0 ? static_cast<csmUint32>(renderHeight) : 1);
             SetupTextures();
             return true;
         }
@@ -331,7 +334,11 @@ bool LAppModel::SetupModel(ICubismModelSetting* setting)
     _modelMatrix->SetupFromLayout(layout);
 
     _model->SaveParameters();
-    _model->SaveDefaultParameters();
+    _defaultParameterValues.Clear();
+    for (csmInt32 parameterIndex = 0; parameterIndex < _model->GetParameterCount(); ++parameterIndex)
+    {
+        _defaultParameterValues.PushBack(_model->GetParameterValue(parameterIndex));
+    }
 
     for (csmInt32 i = 0; i < _modelSetting->GetMotionGroupCount(); i++)
     {
@@ -475,7 +482,10 @@ void LAppModel::Update(LAppModelParameters modelParameters)
 
     if (modelParameters.resetMotion)
     {
-        _model->LoadDefaultParameters(); // 初期セーブされた状態をロード
+        for (csmUint32 parameterIndex = 0; parameterIndex < _defaultParameterValues.GetSize(); ++parameterIndex)
+        {
+            _model->SetParameterValue(static_cast<csmInt32>(parameterIndex), _defaultParameterValues[parameterIndex]);
+        }
     }
 
     if (modelParameters.changeMotion) {
@@ -710,7 +720,7 @@ void LAppModel::SetExpression(const csmChar* expressionID)
 
     if (motion != NULL)
     {
-        _expressionManager->StartMotionPriority(motion, false, PriorityForce);
+        _expressionManager->StartMotion(motion, false);
     }
     else
     {
@@ -744,7 +754,10 @@ void LAppModel::ReloadRenderer()
 {
     DeleteRenderer();
 
-    CreateRenderer();
+    const csmInt32 renderWidth = LAppDelegate::GetInstance()->GetWindowWidth();
+            const csmInt32 renderHeight = LAppDelegate::GetInstance()->GetWindowHeight();
+            CreateRenderer(renderWidth > 0 ? static_cast<csmUint32>(renderWidth) : 1,
+                           renderHeight > 0 ? static_cast<csmUint32>(renderHeight) : 1);
 
     SetupTextures();
 }
