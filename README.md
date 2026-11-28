@@ -26,6 +26,8 @@ Place the licensed SDK folder at the repository root as:
 
 `CubismSdkForNative-5-r.5/`
 
+The GitHub Actions workflow downloads only the SDK archive from `repo-base` and extracts that folder; it does not clone the base repository. For a local build, provide the same licensed SDK folder yourself.
+
 Then open the project in Android Studio and build the `:app:assembleDebug` task, or run:
 
 ```sh
