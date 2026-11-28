@@ -450,9 +450,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun populateMenuColors() {
         val palette = listOf(
-            "Red" to "#F44336", "Orange" to "#FF9800", "Yellow" to "#FDD835",
-            "Green" to "#4CAF50", "Blue" to "#2196F3", "Cyan" to "#00BCD4",
-            "Pink" to "#E91E63", "Purple" to "#9C27B0",
+            "Vermelho" to "#F44336", "Laranja" to "#FF9800", "Amarelo" to "#FDD835",
+            "Verde" to "#4CAF50", "Azul" to "#2196F3", "Ciano" to "#00BCD4",
+            "Rosa" to "#E91E63", "Roxo" to "#9C27B0",
         )
         menuColorGroup.removeAllViews()
         for ((name, hex) in palette) {
@@ -460,7 +460,7 @@ class MainActivity : AppCompatActivity() {
                 text = name
                 isCheckable = true
                 chipBackgroundColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(hex))
-                setTextColor(if (name == "Yellow") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                setTextColor(if (name == "Amarelo") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                 isChecked = settings.menuColor.equals(hex, ignoreCase = true)
                 setOnClickListener { if (!settings.menuColor.equals(hex, true)) { settings.menuColor = hex; recreate() } }
             }
