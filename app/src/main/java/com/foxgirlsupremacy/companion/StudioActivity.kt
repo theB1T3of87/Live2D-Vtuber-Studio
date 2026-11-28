@@ -1,11 +1,5 @@
 package com.foxgirlsupremacy.companion
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.media.projection.MediaProjectionManager
-import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -13,16 +7,12 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.view.View
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 
 /**
  * Dedicated Live2D studio: previews the selected model, starts/stops the
@@ -37,41 +27,6 @@ class StudioActivity : AppCompatActivity() {
     private lateinit var trackingButton: Button
     private var tracker: VirtualFaceCaptureController? = null
     private var tracking = false
-    private var selectedAudioMode = ScreenRecordingService.AUDIO_NONE
-    private var recording = false
-    private lateinit var recordButton: Button
-    private lateinit var audioStatus: TextView
-    private var receiverRegistered = false
-    private val projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK && result.data != null) {
-            ScreenRecordingService.start(this, result.resultCode, result.data!!, selectedAudioMode)
-            recording = true
-            recordButton.text = "Parar gravação"
-            audioStatus.text = "Gravação em andamento…"
-        } else audioStatus.text = "Permissão de captura de tela não concedida."
-    }
-    private val microphonePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) requestScreenCapture()
-        else Toast.makeText(this, "Permissão do microfone negada. Escolha sem áudio.", Toast.LENGTH_LONG).show()
-    }
-    private val recordingReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            when (intent?.action) {
-                ScreenRecordingService.ACTION_ERROR -> {
-                    recording = false
-                    recordButton.text = "Iniciar gravação MP4"
-                    audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: "Falha na gravação."
-                }
-                ScreenRecordingService.ACTION_SAVED -> {
-                    recording = false
-                    recordButton.text = "Iniciar gravação MP4"
-                    val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
-                    audioStatus.text = if (warning.isBlank()) "Vídeo salvo na galeria!" else "Vídeo salvo, mas atenção: $warning"
-                }
-            }
-        }
-    }
-
     private var angleX = 0f
     private var angleY = 0f
     private var angleZ = 0f
@@ -202,61 +157,6 @@ class StudioActivity : AppCompatActivity() {
         actions.addView(recalibrateButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         actions.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(actions)
-        val recorderPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(43, 37, 55))
-        }
-        recorderPanel.addView(TextView(this).apply {
-            text = "Gravação de tela"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-        })
-        recorderPanel.addView(TextView(this).apply {
-            text = "Fonte de áudio"
-            textSize = 14f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, dp(8), 0, 0)
-        })
-        val audioChoices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        val choices = listOf(
-            "Sem áudio" to ScreenRecordingService.AUDIO_NONE,
-            "Microfone" to ScreenRecordingService.AUDIO_MIC,
-            "Áudio interno do celular" to ScreenRecordingService.AUDIO_INTERNAL,
-            "Áudio interno + microfone" to ScreenRecordingService.AUDIO_BOTH
-        )
-        choices.forEach { (label, mode) ->
-            val radio = RadioButton(this).apply {
-                id = View.generateViewId()
-                text = label
-                setTextColor(Color.WHITE)
-                tag = mode
-                setOnClickListener {
-                    if ((mode == ScreenRecordingService.AUDIO_INTERNAL || mode == ScreenRecordingService.AUDIO_BOTH) && android.os.Build.VERSION.SDK_INT < 29) {
-                        Toast.makeText(this@StudioActivity, "Áudio interno requer Android 10 ou superior.", Toast.LENGTH_LONG).show()
-                        val previous = (0 until audioChoices.childCount).map { audioChoices.getChildAt(it) as RadioButton }.firstOrNull { it.tag == selectedAudioMode }
-                        if (previous != null) audioChoices.check(previous.id)
-                    } else selectedAudioMode = mode
-                }
-            }
-            audioChoices.addView(radio)
-            if (mode == selectedAudioMode) audioChoices.check(radio.id)
-        }
-        recorderPanel.addView(audioChoices)
-        recordButton = Button(this).apply {
-            text = "Iniciar gravação MP4"
-            setOnClickListener { toggleScreenRecording() }
-        }
-        recorderPanel.addView(recordButton)
-        audioStatus = TextView(this).apply {
-            text = "O Android pedirá autorização antes de capturar a tela."
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, dp(6), 0, 0)
-        }
-        recorderPanel.addView(audioStatus)
-        root.addView(recorderPanel)
-
         val parameterPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
@@ -348,22 +248,6 @@ class StudioActivity : AppCompatActivity() {
         parent.addView(row)
     }
 
-    private fun toggleScreenRecording() {
-        if (recording) {
-            ScreenRecordingService.stop(this)
-            recording = false
-            recordButton.text = "Finalizando…"
-            audioStatus.text = "Salvando vídeo…"
-            return
-        }
-        if (selectedAudioMode != ScreenRecordingService.AUDIO_NONE && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        } else requestScreenCapture()
-    }
-    private fun requestScreenCapture() {
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projectionLauncher.launch(manager.createScreenCaptureIntent())
-    }
     private fun toggleTracking() {
         if (tracking) stopTracking()
         else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -428,13 +312,6 @@ class StudioActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // ScreenRecordingService is intentionally independent from this Activity.
-        // Leaving Studio must not stop an active recording: the overlay is loaded
-        // by MainActivity after this Activity finishes.
-        if (receiverRegistered) {
-            runCatching { unregisterReceiver(recordingReceiver) }
-            receiverRegistered = false
-        }
         tracker?.stop()
         tracker = null
         if (::renderer.isInitialized) renderer.dispose()
