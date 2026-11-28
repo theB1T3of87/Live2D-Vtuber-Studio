@@ -50,10 +50,8 @@ class StudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // The overlay and Studio share one native Cubism singleton. Stop the
-        // overlay before creating the preview renderer; MainActivity restarts
-        // it when the user returns.
-        OverlayService.stop(this)
+        // MainActivity stops the overlay and waits for its GL teardown before
+        // launching Studio. Do not issue a second asynchronous stop here.
 
         val settings = Settings(this)
         val model = Live2DModels.resolve(this, settings.modelId)
