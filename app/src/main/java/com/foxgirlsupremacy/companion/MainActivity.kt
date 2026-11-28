@@ -1,7 +1,9 @@
 package com.foxgirlsupremacy.companion
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -41,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sizeValue: TextView
     private lateinit var permissionsText: TextView
     private lateinit var grantButton: MaterialButton
+    private var studioLaunchReceiver: BroadcastReceiver? = null
+    private var studioLaunchPending = false
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -89,14 +93,7 @@ class MainActivity : AppCompatActivity() {
             importLauncher.launch(null)
         }
         findViewById<MaterialButton>(R.id.button_studio).setOnClickListener {
-            // Studio and the overlay share one native Cubism singleton.
-            // Stop the overlay first and allow its GL teardown to finish.
-            OverlayService.stop(this)
-            window.decorView.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    startActivity(Intent(this, StudioActivity::class.java))
-                }
-            }, 1500L)
+            openStudioAfterOverlayStops()
         }
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
@@ -105,6 +102,45 @@ class MainActivity : AppCompatActivity() {
         grantButton = findViewById(R.id.button_grant)
 
         bindControls()
+    }
+
+    private fun openStudioAfterOverlayStops() {
+        if (studioLaunchPending) return
+        studioLaunchPending = true
+
+        // Register before requesting shutdown so the completion signal cannot
+        // be missed. The Studio shares Cubism's native singleton with overlay.
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                launchStudioAfterOverlayStops()
+            }
+        }
+        studioLaunchReceiver = receiver
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(OverlayService.ACTION_STOPPED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+
+        if (OverlayService.isRunning) {
+            OverlayService.stop(this)
+        } else {
+            launchStudioAfterOverlayStops()
+        }
+    }
+
+    private fun launchStudioAfterOverlayStops() {
+        if (!studioLaunchPending) return
+        studioLaunchPending = false
+        studioLaunchReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        studioLaunchReceiver = null
+
+        if (!isFinishing && !isDestroyed) {
+            startActivity(Intent(this, StudioActivity::class.java))
+        }
     }
 
     override fun onResume() {
@@ -170,6 +206,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         grantButton.setOnClickListener { requestMissingPermissions() }
+    }
+
+    override fun onDestroy() {
+        studioLaunchReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        studioLaunchReceiver = null
+        super.onDestroy()
     }
 
     private fun themeForMenuColor(color: String): Int = when (color.uppercase()) {
