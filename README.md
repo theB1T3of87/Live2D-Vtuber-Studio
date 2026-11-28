@@ -26,7 +26,7 @@ Place the licensed SDK folder at the repository root as:
 
 `CubismSdkForNative-5-r.5/`
 
-Run `bash scripts/provision-build-assets.sh` before a local build. It downloads the licensed SDK archive and the two Hiyori sample textures from a pinned revision of `repo-base`; it downloads only those files and never clones the base repository.
+Run `bash scripts/provision-build-assets.sh` before a local build. It downloads the licensed SDK archive from a pinned revision of `repo-base` and copies the two Hiyori sample textures from that archive; it never clones the base repository.
 
 Then open the project in Android Studio and build the `:app:assembleDebug` task, or run:
 
