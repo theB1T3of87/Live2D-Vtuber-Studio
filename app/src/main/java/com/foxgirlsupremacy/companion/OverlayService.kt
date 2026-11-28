@@ -279,7 +279,10 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                     markOverlayReady()
                 }
             },
-        ).also { settings.applyStudioConfiguration(it) }
+        ).also { liveRenderer ->
+            // Keep overlay rendering and facial smoothing in sync with Studio settings.
+            settings.applyStudioConfiguration(liveRenderer)
+        }
     }
 
     private fun markOverlayReady() {
