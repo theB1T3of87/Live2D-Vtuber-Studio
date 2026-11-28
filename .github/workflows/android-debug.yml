@@ -45,22 +45,8 @@ jobs:
       - name: Install Android native toolchain
         run: sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
 
-      - name: Provision licensed Cubism Native SDK archive
-        shell: bash
-        run: |
-          if [ ! -d "CubismSdkForNative-5-r.5" ]; then
-            curl --fail --location --retry 3 \
-              "https://raw.githubusercontent.com/theB1T3of87/repo-base/main/FoxGirlSupremacy-Native.zip" \
-              --output "$RUNNER_TEMP/cubism-native.zip"
-            mkdir -p "$RUNNER_TEMP/cubism-native"
-            unzip -q "$RUNNER_TEMP/cubism-native.zip" -d "$RUNNER_TEMP/cubism-native"
-            sdk_dir="$(find "$RUNNER_TEMP/cubism-native" -type d -name "CubismSdkForNative-5-r.5" -print -quit)"
-            if [ -z "$sdk_dir" ]; then
-              echo "CubismSdkForNative-5-r.5 was not found in the SDK archive."
-              exit 1
-            fi
-            cp -a "$sdk_dir" ./CubismSdkForNative-5-r.5
-          fi
+      - name: Provision build assets without cloning the base repository
+        run: bash scripts/provision-build-assets.sh
 
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug
