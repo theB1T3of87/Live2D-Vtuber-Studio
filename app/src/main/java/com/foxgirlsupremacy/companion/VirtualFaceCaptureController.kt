@@ -92,6 +92,10 @@ class VirtualFaceCaptureController(
 
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
+        if (initialized.get()) {
+            runCatching { tracker.stop() }
+                .onFailure { Log.e(TAG, "Could not stop VirtualFaceCapture camera immediately", it) }
+        }
         worker.execute {
             runCatching {
                 if (initialized.get()) tracker.release()
