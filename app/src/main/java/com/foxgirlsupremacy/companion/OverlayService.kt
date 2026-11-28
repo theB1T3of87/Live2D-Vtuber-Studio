@@ -280,7 +280,11 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                     markOverlayReady()
                 }
             },
-        )
+        ).also { overlayRenderer ->
+            // O overlay deve usar exatamente as mesmas configurações do Estúdio.
+            overlayRenderer.setTrackingSmoothing(settings.trackingSmoothing)
+            overlayRenderer.setTargetRenderFps(settings.studioRenderFps)
+        }
     }
 
     private fun markOverlayReady() {
@@ -357,7 +361,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             windowManager.addView(it, statusParams)
             trackingStatusView = it
         }
-        view.text = "Face tracking · $message"
+        view.text = "Rastreamento facial · $message"
         // Status hints are transient; the camera and face tracking keep running.
         handler.postDelayed(hideTrackingStatusRunnable, 3_000L)
     }
