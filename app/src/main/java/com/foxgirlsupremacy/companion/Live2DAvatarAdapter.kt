@@ -48,7 +48,8 @@ class Live2DAvatarAdapter(
         }
     }
 
-    private class SmoothValue(private val timeConstantMs: Float) {
+    private class SmoothValue(private val baseTimeConstantMs: Float) {
+        @Volatile var multiplier: Float = 1f
         private var current = 0f
         private var initialized = false
 
@@ -58,7 +59,7 @@ class Live2DAvatarAdapter(
                 initialized = true
                 return current
             }
-            val alpha = (1f - exp((-deltaMs.coerceIn(1f, 100f) / timeConstantMs).toDouble()).toFloat())
+            val alpha = (1f - exp((-deltaMs.coerceIn(1f, 100f) / (baseTimeConstantMs * multiplier.coerceIn(0.5f, 2f))).toDouble()).toFloat())
                 .coerceIn(0f, 1f)
             current += (target - current) * alpha
             return current
@@ -88,6 +89,20 @@ class Live2DAvatarAdapter(
     private val smoothGazeY = SmoothValue(75f)
 
     private var lastFrameNanos = 0L
+
+    /**
+     * 0 = quicker response, 0.5 = original tuning, 1 = extra smooth motion.
+     * The same multiplier is applied to all channels to preserve their relative
+     * response times (blinks and mouth remain faster than head movement).
+     */
+    fun setSmoothing(amount: Float) {
+        val multiplier = (0.5f + amount.coerceIn(0f, 1f) * 1.5f)
+        listOf(
+            smoothPitch, smoothYaw, smoothRoll,
+            smoothMouthForm, smoothMouthOpen,
+            smoothEyeLeft, smoothEyeRight, smoothGazeX, smoothGazeY,
+        ).forEach { it.multiplier = multiplier }
+    }
 
     fun onFrame(blendShapes: ARKitBlendShapes, headPose: HeadPoseData) {
         val now = System.nanoTime()
