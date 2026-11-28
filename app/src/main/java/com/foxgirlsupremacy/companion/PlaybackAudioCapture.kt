@@ -22,7 +22,8 @@ import kotlin.math.min
 internal class PlaybackAudioCapture(
     private val projection: MediaProjection,
     private val output: File,
-    private val includeMicrophone: Boolean
+    private val includeMicrophone: Boolean,
+    private val capturePlayback: Boolean = true
 ) {
     @Volatile private var running = false
     private var worker: Thread? = null
@@ -90,7 +91,7 @@ internal class PlaybackAudioCapture(
             encoder.start()
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-            playback.startRecording()
+            playback?.startRecording()
             microphone?.startRecording()
             val playbackSamples = ShortArray(samplesPerChunk * channels)
             val micSamples = if (includeMicrophone) ShortArray(samplesPerChunk * channels) else null
@@ -128,8 +129,8 @@ internal class PlaybackAudioCapture(
                 if (muxerStarted) audioTrack = audioTrack
             }
 
-            playback.stop()
-            microphone?.stop()
+            try { playback?.stop() } catch (_: Throwable) { }
+            try { microphone?.stop() } catch (_: Throwable) { }
             var eosQueued = false
             while (!eosQueued) {
                 val inputIndex = encoder.dequeueInputBuffer(10000)
