@@ -84,7 +84,7 @@ class Live2DAvatarAdapter(
     private val smoothRoll = SmoothValue(72f)
 
     private val smoothMouthForm = SmoothValue(48f)
-    private val smoothMouthOpen = SmoothValue(72f)
+    private val smoothMouthOpen = SmoothValue(38f)
     private val smoothEyeLeft = SmoothValue(36f)
     private val smoothEyeRight = SmoothValue(36f)
     private val smoothGazeX = SmoothValue(52f)
@@ -98,12 +98,6 @@ class Live2DAvatarAdapter(
     private var lastYawRaw = 0f
     private var lastRollRaw = 0f
     private var hasStablePose = false
-
-    // Jaw tracking uses hysteresis + a short confirmation window so a single
-    // noisy ARKit sample cannot make a closed mouth pop open.
-    private var mouthIsOpen = false
-    private var mouthOpenConfirmFrames = 0
-    private var mouthClosedConfirmFrames = 0
 
     // Keep only the newest face sample while the GL thread is busy.
     // Camera inference can run faster than Cubism rendering; queueing every
@@ -182,26 +176,11 @@ class Live2DAvatarAdapter(
             (1f - blendShapes.eyeBlinkRight) * (1f - smileEyeRight * 0.22f)
         ).coerceIn(0f, 1f)
 
-        // The tracker can report tiny jaw values while the mouth is closed.
-        // Ignore that sensor noise, then preserve the full expressive range.
+        // Keep only a small noise floor for a closed jaw. The tracker already
+        // filters low-confidence/out-of-order face frames; a two-frame gate here
+        // made normal speech too quiet and delayed. Map the usable range directly.
         val rawMouthOpen = blendShapes.jawOpen.coerceIn(0f, 1f)
-        if (!mouthIsOpen) {
-            mouthClosedConfirmFrames = 0
-            mouthOpenConfirmFrames = if (rawMouthOpen >= 0.16f) mouthOpenConfirmFrames + 1 else 0
-            if (mouthOpenConfirmFrames >= 2) {
-                mouthIsOpen = true
-                mouthOpenConfirmFrames = 0
-            }
-        } else {
-            mouthOpenConfirmFrames = 0
-            mouthClosedConfirmFrames = if (rawMouthOpen <= 0.095f) mouthClosedConfirmFrames + 1 else 0
-            if (mouthClosedConfirmFrames >= 2) {
-                mouthIsOpen = false
-                mouthClosedConfirmFrames = 0
-            }
-        }
-        val mouthOpenTarget = if (!mouthIsOpen) 0f
-            else ((rawMouthOpen - 0.095f) / 0.905f).coerceIn(0f, 1f)
+        val mouthOpenTarget = ((rawMouthOpen - 0.045f) / 0.955f).coerceIn(0f, 1f)
 
         // Positive smile drives the mouth-form parameter; frown remains
         // negative. Jaw opening stays on its own independent parameter.
@@ -295,8 +274,5 @@ class Live2DAvatarAdapter(
         lastYawRaw = 0f
         lastRollRaw = 0f
         hasStablePose = false
-        mouthIsOpen = false
-        mouthOpenConfirmFrames = 0
-        mouthClosedConfirmFrames = 0
     }
 }
