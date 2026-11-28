@@ -18,9 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 /**
- * Dedicated Live2D studio: previews the selected model, starts/stops the
- * VirtualFaceCapture camera pipeline, exposes live FPS/calibration state and
- * provides direct Cubism parameter controls for model validation.
+ * Dedicated Live2D studio with a single scrollable content area so all
+ * controls remain reachable in portrait and landscape orientations.
  */
 class StudioActivity : AppCompatActivity() {
     private lateinit var renderer: VirtualFaceCaptureRenderer
@@ -50,9 +49,6 @@ class StudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // MainActivity stops the overlay and waits for its GL teardown before
-        // launching Studio. Do not issue a second asynchronous stop here.
-
         val settings = Settings(this)
         val model = Live2DModels.resolve(this, settings.modelId)
         if (model == null) {
@@ -61,9 +57,9 @@ class StudioActivity : AppCompatActivity() {
             return
         }
 
-        val root = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(24))
             setBackgroundColor(Color.rgb(20, 18, 28))
         }
 
@@ -73,17 +69,14 @@ class StudioActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setPadding(0, 0, 0, dp(8))
         }
-        root.addView(title)
+        content.addView(title)
 
         val preview = FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(35, 31, 46))
         }
-        root.addView(
+        content.addView(
             preview,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(280),
-            ),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(240)),
         )
 
         renderer = VirtualFaceCaptureRenderer(
@@ -116,7 +109,7 @@ class StudioActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setPadding(0, dp(10), 0, dp(4))
         }
-        root.addView(statusText)
+        content.addView(statusText)
 
         val metrics = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -131,11 +124,11 @@ class StudioActivity : AppCompatActivity() {
             text = "Calibração: parada"
             textSize = 14f
             setTextColor(Color.LTGRAY)
-            setPadding(dp(16), 0, 0, 0)
+            setPadding(dp(12), 0, 0, 0)
         }
         metrics.addView(fpsText)
         metrics.addView(calibrationText)
-        root.addView(metrics)
+        content.addView(metrics)
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -160,30 +153,69 @@ class StudioActivity : AppCompatActivity() {
         actions.addView(trackingButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         actions.addView(recalibrateButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         actions.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f))
-        root.addView(actions)
+        content.addView(actions)
 
-        val parameterScroll = ScrollView(this)
-        val parameterPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(24))
+        val controlsTitle = TextView(this).apply {
+            text = "Ajustes de movimento"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(14), 0, dp(4))
         }
-        parameterScroll.addView(parameterPanel)
-        root.addView(
-            parameterScroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
+        content.addView(controlsTitle)
 
-        addParameter(parameterPanel, "Ângulo X", -1f, 1f, angleX) { angleX = it }
-        addParameter(parameterPanel, "Ângulo Y", -1f, 1f, angleY) { angleY = it }
-        addParameter(parameterPanel, "Ângulo Z", -1f, 1f, angleZ) { angleZ = it }
-        addParameter(parameterPanel, "Olho esquerdo", 0f, 1f, eyeLeft) { eyeLeft = it }
-        addParameter(parameterPanel, "Olho direito", 0f, 1f, eyeRight) { eyeRight = it }
-        addParameter(parameterPanel, "Forma da boca", -1f, 1f, mouthForm) { mouthForm = it }
-        addParameter(parameterPanel, "Abertura da boca", 0f, 1f, mouthOpen) { mouthOpen = it }
-        addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
-        addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
+        val smoothingLabel = TextView(this).apply {
+            text = "Suavização: 1,00×"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }
+        content.addView(smoothingLabel)
+        val smoothingSeek = SeekBar(this).apply {
+            max = 275
+            progress = 75 // 0.25× to 3.00×; default 1.00×
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val strength = 0.25f + progress / 100f
+                    smoothingLabel.text = "Suavização: ${"%.2f".format(strength)}×"
+                    renderer.setSmoothingStrength(strength)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        }
+        content.addView(smoothingSeek)
 
-        setContentView(root)
+        val physicsInfo = TextView(this).apply {
+            text = "Física do modelo: o controle ainda não está disponível na ponte nativa Cubism usada pelo app."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        content.addView(physicsInfo)
+
+        val parameterTitle = TextView(this).apply {
+            text = "Parâmetros manuais"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        content.addView(parameterTitle)
+
+        addParameter(content, "Ângulo X", -1f, 1f, angleX) { angleX = it }
+        addParameter(content, "Ângulo Y", -1f, 1f, angleY) { angleY = it }
+        addParameter(content, "Ângulo Z", -1f, 1f, angleZ) { angleZ = it }
+        addParameter(content, "Olho esquerdo", 0f, 1f, eyeLeft) { eyeLeft = it }
+        addParameter(content, "Olho direito", 0f, 1f, eyeRight) { eyeRight = it }
+        addParameter(content, "Forma da boca", -1f, 1f, mouthForm) { mouthForm = it }
+        addParameter(content, "Abertura da boca", 0f, 1f, mouthOpen) { mouthOpen = it }
+        addParameter(content, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
+        addParameter(content, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(content)
+        }
+        setContentView(scroll)
     }
 
     private fun addParameter(
@@ -239,9 +271,7 @@ class StudioActivity : AppCompatActivity() {
         statusText.text = "Iniciando VirtualFaceCapture…"
         tracker = VirtualFaceCaptureController(
             context = this,
-            onFrame = { blendShapes, headPose ->
-                renderer.onFaceCaptureFrame(blendShapes, headPose)
-            },
+            onFrame = { blendShapes, headPose -> renderer.onFaceCaptureFrame(blendShapes, headPose) },
             onStatus = { message -> statusText.text = message },
             onFps = { fps -> fpsText.text = "Tracking: ${"%.1f".format(fps)} FPS" },
             onCalibration = { calibrating ->
@@ -276,12 +306,8 @@ class StudioActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        // Release Camera2 when Studio leaves the foreground. When finishing,
-        // keep the GL thread alive until dispose() queues native teardown.
         if (tracking) stopTracking()
-        if (::renderer.isInitialized && !isFinishing && !isChangingConfigurations) {
-            renderer.onPause()
-        }
+        if (::renderer.isInitialized && !isFinishing && !isChangingConfigurations) renderer.onPause()
         super.onPause()
     }
 
@@ -292,6 +318,5 @@ class StudioActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
