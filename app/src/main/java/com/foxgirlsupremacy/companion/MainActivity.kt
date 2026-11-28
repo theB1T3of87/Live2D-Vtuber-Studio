@@ -522,7 +522,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun populateModels() {
         modelGroup.removeAllViews()
-        for (model in Live2DModels.list(this)) {
+        val models = Live2DModels.list(this)
+        if (models.isNotEmpty() && models.none { it.id == settings.modelId }) {
+            settings.modelId = models.first().id
+        }
+        for (model in models) {
             val chip = Chip(this).apply {
                 id = android.view.View.generateViewId()
                 text = model.id.replaceFirstChar { it.uppercase() }
