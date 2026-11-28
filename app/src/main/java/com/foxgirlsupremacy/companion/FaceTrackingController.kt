@@ -49,6 +49,7 @@ class FaceTrackingController(
     private val inferenceInFlight = AtomicBoolean(false)
 
     @Volatile private var stopped = false
+    @Volatile private var lastReportedStatus: String? = null
     @Volatile private var landmarker: FaceLandmarker? = null
     @Volatile private var cameraProvider: ProcessCameraProvider? = null
     @Volatile private var smoothedTrackingData: FaceTrackingData? = null
@@ -65,7 +66,9 @@ class FaceTrackingController(
     private val firstFrameReported = AtomicBoolean(false)
 
     private fun reportStatus(message: String) {
-        if (!stopped) mainExecutor.execute { if (!stopped) onStatus(message) }
+        if (stopped || lastReportedStatus == message) return
+        lastReportedStatus = message
+        mainExecutor.execute { if (!stopped) onStatus(message) }
     }
 
     fun start() {
