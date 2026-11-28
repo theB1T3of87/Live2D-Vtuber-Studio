@@ -8,10 +8,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.media.projection.MediaProjectionManager
 import android.provider.Settings as AndroidSettings
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -45,6 +48,41 @@ class MainActivity : AppCompatActivity() {
     private lateinit var grantButton: MaterialButton
     private var studioLaunchReceiver: BroadcastReceiver? = null
     private var studioLaunchPending = false
+    private var selectedAudioMode = ScreenRecordingService.AUDIO_NONE
+    private var recording = false
+    private lateinit var recordButton: MaterialButton
+    private lateinit var audioStatus: TextView
+    private lateinit var audioChoices: RadioGroup
+    private var recordingReceiverRegistered = false
+    private val projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            ScreenRecordingService.start(this, result.resultCode, result.data!!, selectedAudioMode)
+            recording = true
+            recordButton.text = getString(R.string.stop_recording)
+            audioStatus.text = getString(R.string.recording_in_progress)
+        } else audioStatus.text = getString(R.string.capture_permission_denied)
+    }
+    private val microphonePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestScreenCapture()
+        else Toast.makeText(this, R.string.microphone_permission_denied, Toast.LENGTH_LONG).show()
+    }
+    private val recordingReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            when (intent?.action) {
+                ScreenRecordingService.ACTION_ERROR -> {
+                    recording = false
+                    recordButton.text = getString(R.string.start_recording)
+                    audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: getString(R.string.recording_failed)
+                }
+                ScreenRecordingService.ACTION_SAVED -> {
+                    recording = false
+                    recordButton.text = getString(R.string.start_recording)
+                    val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
+                    audioStatus.text = if (warning.isBlank()) getString(R.string.video_saved) else getString(R.string.video_saved_warning, warning)
+                }
+            }
+        }
+    }
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -100,7 +138,17 @@ class MainActivity : AppCompatActivity() {
         sizeValue = findViewById(R.id.text_size_value)
         permissionsText = findViewById(R.id.text_permissions)
         grantButton = findViewById(R.id.button_grant)
-
+        recordButton = findViewById(R.id.button_record)
+        audioStatus = findViewById(R.id.text_recording_status)
+        audioChoices = findViewById(R.id.audio_choices)
+        bindAudioChoices()
+        recordButton.setOnClickListener { toggleScreenRecording() }
+        val filter = IntentFilter().apply {
+            addAction(ScreenRecordingService.ACTION_ERROR)
+            addAction(ScreenRecordingService.ACTION_SAVED)
+        }
+        ContextCompat.registerReceiver(this, recordingReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        recordingReceiverRegistered = true
         bindControls()
     }
 
@@ -208,7 +256,52 @@ class MainActivity : AppCompatActivity() {
         grantButton.setOnClickListener { requestMissingPermissions() }
     }
 
+    private fun bindAudioChoices() {
+        val choices = listOf(
+            getString(R.string.audio_none) to ScreenRecordingService.AUDIO_NONE,
+            getString(R.string.audio_microphone) to ScreenRecordingService.AUDIO_MIC,
+            getString(R.string.audio_internal) to ScreenRecordingService.AUDIO_INTERNAL,
+            getString(R.string.audio_both) to ScreenRecordingService.AUDIO_BOTH
+        )
+        audioChoices.removeAllViews()
+        for ((label, mode) in choices) {
+            val radio = RadioButton(this).apply {
+                id = android.view.View.generateViewId()
+                text = label
+                tag = mode
+                setOnClickListener {
+                    if ((mode == ScreenRecordingService.AUDIO_INTERNAL || mode == ScreenRecordingService.AUDIO_BOTH) && Build.VERSION.SDK_INT < 29) {
+                        Toast.makeText(this@MainActivity, R.string.internal_audio_android_version, Toast.LENGTH_LONG).show()
+                        val previous = (0 until audioChoices.childCount).map { audioChoices.getChildAt(it) as RadioButton }.firstOrNull { it.tag == selectedAudioMode }
+                        previous?.let { audioChoices.check(it.id) }
+                    } else selectedAudioMode = mode
+                }
+            }
+            audioChoices.addView(radio)
+            if (mode == selectedAudioMode) audioChoices.check(radio.id)
+        }
+    }
+    private fun toggleScreenRecording() {
+        if (recording) {
+            ScreenRecordingService.stop(this)
+            recording = false
+            recordButton.text = getString(R.string.finishing_recording)
+            audioStatus.text = getString(R.string.saving_video)
+            return
+        }
+        if (selectedAudioMode != ScreenRecordingService.AUDIO_NONE && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else requestScreenCapture()
+    }
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projectionLauncher.launch(manager.createScreenCaptureIntent())
+    }
     override fun onDestroy() {
+        if (recordingReceiverRegistered) {
+            runCatching { unregisterReceiver(recordingReceiver) }
+            recordingReceiverRegistered = false
+        }
         studioLaunchReceiver?.let { receiver ->
             runCatching { unregisterReceiver(receiver) }
         }
