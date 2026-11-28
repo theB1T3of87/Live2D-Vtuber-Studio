@@ -139,24 +139,34 @@ void LAppDelegate::OnSurfaceCreate()
     // シェーダコードを最読み込むするためにインスタンスを破棄しておく
     Live2D::Cubism::Framework::Rendering::CubismShader_OpenGLES2::DeleteInstance();
 
-    LAppLive2DManager* live2DManager = LAppLive2DManager::GetInstance();
-    for (Csm::csmUint32 i = 0; i < live2DManager->GetModelNum(); i++)
+    // The first model load is deferred until OnSurfaceChanged supplies valid
+    // dimensions. On later EGL surface recreations, rebuild existing renderers.
+    if (_width > 0 && _height > 0)
     {
-        live2DManager->GetModel(i)->ReloadRenderer();
+        LAppLive2DManager* live2DManager = LAppLive2DManager::GetInstance();
+        for (Csm::csmUint32 i = 0; i < live2DManager->GetModelNum(); i++)
+        {
+            LAppModel* model = live2DManager->GetModel(i);
+            if (model != NULL) model->ReloadRenderer();
+        }
     }
 }
 
 void LAppDelegate::OnSurfaceChanged(float width, float height)
 {
-    glViewport(0, 0, width, height);
-    _width = width;
-    _height = height;
+    if (width <= 0.0f || height <= 0.0f) return;
 
-    //AppViewの初期化
-    _view->Initialize(width, height);
+    _width = static_cast<int>(width);
+    _height = static_cast<int>(height);
+    glViewport(0, 0, _width, _height);
+
+    if (_view == NULL) return;
+
+    // Initialize the view and load the model only after valid surface dimensions
+    // are available. This avoids creating Cubism render targets with undefined size.
+    _view->Initialize(_width, _height);
     _view->InitializeSprite();
-    // オフスクリーンのサイズ変更
-    LAppLive2DManager::GetInstance()->SetRenderTargetSize(width, height);
+    LAppLive2DManager::GetInstance()->SetRenderTargetSize(_width, _height);
 }
 
 void LAppDelegate::SetSceneIndex(int index)
