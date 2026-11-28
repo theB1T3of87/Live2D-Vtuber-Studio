@@ -46,7 +46,7 @@ class ScreenRecordingService : Service() {
                 stopRecording()
                 return START_NOT_STICKY
             }
-            ACTION_START -> startRecording(intent)
+            ACTION_START -> intent?.let { startRecording(it) }
             else -> stopSelf()
         }
         return START_NOT_STICKY
