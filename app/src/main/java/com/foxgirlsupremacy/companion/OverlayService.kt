@@ -46,6 +46,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private var radialMenuView: RadialMenuView? = null
     private var loadingView: View? = null
     private var trackingStatusView: TextView? = null
+    private val hideTrackingStatusRunnable = Runnable { updateTrackingStatus(null) }
     private var petModeActive = false
     private lateinit var params: WindowManager.LayoutParams
 
@@ -290,6 +291,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun updateTrackingStatus(message: String?) {
+        handler.removeCallbacks(hideTrackingStatusRunnable)
         if (message.isNullOrBlank()) {
             trackingStatusView?.let { runCatching { windowManager.removeView(it) } }
             trackingStatusView = null
@@ -314,6 +316,8 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             trackingStatusView = it
         }
         view.text = "Face tracking · $message"
+        // Status hints are transient; the camera and face tracking keep running.
+        handler.postDelayed(hideTrackingStatusRunnable, 3_000L)
     }
 
     private fun updateFaceTracking() {
