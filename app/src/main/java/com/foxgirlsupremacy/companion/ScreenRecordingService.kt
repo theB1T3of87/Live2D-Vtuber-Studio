@@ -136,6 +136,7 @@ class ScreenRecordingService : Service() {
             )
             mediaRecorder.start()
             isRecording = true
+            sendBroadcast(Intent(ACTION_STARTED).setPackage(packageName))
             updateNotification("Gravando tela e áudio • MP4")
         } catch (t: Throwable) {
             sendBroadcast(Intent(ACTION_ERROR).setPackage(packageName).putExtra(
@@ -286,6 +287,7 @@ class ScreenRecordingService : Service() {
     companion object {
         const val ACTION_START = "com.foxgirlsupremacy.recorder.START"
         const val ACTION_STOP = "com.foxgirlsupremacy.recorder.STOP"
+        const val ACTION_STARTED = "com.foxgirlsupremacy.recorder.STARTED"
         const val ACTION_ERROR = "com.foxgirlsupremacy.recorder.ERROR"
         const val ACTION_SAVED = "com.foxgirlsupremacy.recorder.SAVED"
         const val EXTRA_RESULT_CODE = "result_code"
