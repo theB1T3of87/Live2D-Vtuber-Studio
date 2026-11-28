@@ -8,6 +8,7 @@
 #include "JniBridgeC.hpp"
 #include <algorithm>
 #include <mutex>
+#include <new>
 #include <jni.h>
 #include "LAppDelegate.hpp"
 #include "LAppPal.hpp"
@@ -62,41 +63,97 @@ void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved)
     env->DeleteGlobalRef(g_JniBridgeJavaClass);
 }
 
-Csm::csmVector<Csm::csmString>JniBridgeC::GetAssetList(const Csm::csmString& path)
+Csm::csmVector<Csm::csmString> JniBridgeC::GetAssetList(const Csm::csmString& path)
 {
-    JNIEnv *env = GetEnv();
-    jobjectArray obj = reinterpret_cast<jobjectArray>(env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_GetAssetsMethodId, env->NewStringUTF(path.GetRawString())));
-    unsigned int size = static_cast<unsigned int>(env->GetArrayLength(obj));
-    Csm::csmVector<Csm::csmString> list(size);
-    for (unsigned int i = 0; i < size; i++)
+    JNIEnv* env = GetEnv();
+    if (env == NULL || g_JniBridgeJavaClass == NULL || g_GetAssetsMethodId == NULL)
+    {
+        return Csm::csmVector<Csm::csmString>();
+    }
+
+    jstring javaPath = env->NewStringUTF(path.GetRawString());
+    if (javaPath == NULL) return Csm::csmVector<Csm::csmString>();
+
+    jobjectArray obj = reinterpret_cast<jobjectArray>(
+        env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_GetAssetsMethodId, javaPath));
+    env->DeleteLocalRef(javaPath);
+
+    if (env->ExceptionCheck())
+    {
+        env->ExceptionClear();
+        if (obj != NULL) env->DeleteLocalRef(obj);
+        return Csm::csmVector<Csm::csmString>();
+    }
+    if (obj == NULL) return Csm::csmVector<Csm::csmString>();
+
+    const jsize size = env->GetArrayLength(obj);
+    Csm::csmVector<Csm::csmString> list(static_cast<unsigned int>(size));
+    for (jsize i = 0; i < size; i++)
     {
         jstring jstr = reinterpret_cast<jstring>(env->GetObjectArrayElement(obj, i));
+        if (jstr == NULL) continue;
         const char* chars = env->GetStringUTFChars(jstr, nullptr);
-        list.PushBack(Csm::csmString(chars));
-        env->ReleaseStringUTFChars(jstr, chars);
+        if (chars != nullptr)
+        {
+            list.PushBack(Csm::csmString(chars));
+            env->ReleaseStringUTFChars(jstr, chars);
+        }
         env->DeleteLocalRef(jstr);
     }
+    env->DeleteLocalRef(obj);
     return list;
 }
 
 char* JniBridgeC::LoadFileAsBytesFromJava(const char* filePath, unsigned int* outSize)
 {
-    JNIEnv *env = GetEnv();
+    if (outSize == NULL) return NULL;
+    *outSize = 0;
 
-    // ファイルロード
-    jbyteArray obj = (jbyteArray)env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_LoadFileMethodId, env->NewStringUTF(filePath));
-
-    // ファイルが見つからなかったらnullが返ってくるためチェック
-    if (!obj)
+    JNIEnv* env = GetEnv();
+    if (env == NULL || g_JniBridgeJavaClass == NULL || g_LoadFileMethodId == NULL || filePath == NULL)
     {
         return NULL;
     }
 
-    *outSize = static_cast<unsigned int>(env->GetArrayLength(obj));
+    jstring javaPath = env->NewStringUTF(filePath);
+    if (javaPath == NULL) return NULL;
 
-    char* buffer = new char[*outSize];
-    env->GetByteArrayRegion(obj, 0, *outSize, reinterpret_cast<jbyte *>(buffer));
+    jbyteArray obj = reinterpret_cast<jbyteArray>(
+        env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_LoadFileMethodId, javaPath));
+    env->DeleteLocalRef(javaPath);
 
+    if (env->ExceptionCheck())
+    {
+        env->ExceptionClear();
+        if (obj != NULL) env->DeleteLocalRef(obj);
+        return NULL;
+    }
+    if (obj == NULL) return NULL;
+
+    const jsize length = env->GetArrayLength(obj);
+    if (length <= 0)
+    {
+        env->DeleteLocalRef(obj);
+        return NULL;
+    }
+
+    char* buffer = new (std::nothrow) char[static_cast<size_t>(length)];
+    if (buffer == NULL)
+    {
+        env->DeleteLocalRef(obj);
+        return NULL;
+    }
+
+    env->GetByteArrayRegion(obj, 0, length, reinterpret_cast<jbyte*>(buffer));
+    env->DeleteLocalRef(obj);
+    if (env->ExceptionCheck())
+    {
+        env->ExceptionClear();
+        delete[] buffer;
+        return NULL;
+    }
+
+    *outSize = static_cast<unsigned int>(length);
     return buffer;
 }
 
