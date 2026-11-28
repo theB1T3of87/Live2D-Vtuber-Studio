@@ -31,6 +31,9 @@ internal class PlaybackAudioCapture(
     fun start() {
         check(Build.VERSION.SDK_INT >= 29) { "Áudio interno requer Android 10 ou superior." }
         check(!running)
+        failure = null
+        muxerStartedFlag = false
+        audioTrackIndex = -1
         running = true
         worker = Thread({ captureLoop() }, "Live2D-AudioCapture").also { it.start() }
     }
