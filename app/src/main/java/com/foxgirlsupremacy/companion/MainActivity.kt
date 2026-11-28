@@ -88,6 +88,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.button_import).setOnClickListener {
             importLauncher.launch(null)
         }
+        findViewById<MaterialButton>(R.id.button_studio).setOnClickListener {
+            startActivity(Intent(this, StudioActivity::class.java))
+        }
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
         sizeValue = findViewById(R.id.text_size_value)
