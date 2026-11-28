@@ -1,54 +1,54 @@
-# Base repository audit and migration decisions
+# Auditoria do repositório-base e decisões de migração
 
-This document records what was reviewed and why each part was migrated, corrected, or intentionally excluded. The base repository is read-only; all changes are made in `repo-final`.
+Este documento registra o que foi revisado e por que cada parte foi migrada, corrigida ou excluída intencionalmente. O repositório-base é somente para leitura; todas as alterações são feitas em `repo-final`.
 
-## Migrated application code
+## Código do aplicativo migrado
 
-- Android activity, settings, model import, animation mapping, companion controller, radial menu and overlay service.
-- Live2D renderer, JNI bridge and native Cubism application sources.
-- Hiyori sample model metadata, motion data, model binary and branding.
-- Android resources, manifest, Gradle configuration and model-download task.
-- Face tracking controller and documentation.
+- Atividade Android, configurações, importação de modelos, associação de animações, controlador do personagem, menu radial e serviço de sobreposição.
+- Renderizador Live2D, ponte JNI e fontes nativas do aplicativo Cubism.
+- Metadados do modelo de exemplo Hiyori, dados de movimentos, binário do modelo e identidade visual.
+- Recursos Android, manifesto, configuração Gradle e tarefa de download de modelos.
+- Controlador de rastreamento facial e documentação.
 
-Each file addition or correction is committed separately in the destination repository.
+Cada adição ou correção de arquivo é registrada separadamente no repositório de destino.
 
-## Tracking architecture correction
+## Correção da arquitetura de rastreamento
 
-The base contained two competing face-tracking paths:
+O repositório-base continha dois caminhos concorrentes de rastreamento facial:
 
-- `OverlayService` instantiated `MnnFaceTrackingController`.
-- The documented and maintained path was `FaceTrackingController`, using CameraX and MediaPipe Tasks Vision.
+- O `OverlayService` instanciava `MnnFaceTrackingController`.
+- O caminho documentado e mantido era `FaceTrackingController`, utilizando CameraX e MediaPipe Tasks Vision.
 
-The experimental MNN/VirtualFaceCapture integration depended on a separate native integration tree and MNN submodule. It was not a reliable replacement for the MediaPipe Tasks Vision path, so it was excluded from the clean destination. The overlay now binds the MediaPipe controller to the `LifecycleService` lifecycle.
+A integração experimental MNN/VirtualFaceCapture dependia de uma árvore de integração nativa separada e de um submódulo MNN. Ela não era uma substituição confiável para o caminho MediaPipe Tasks Vision e, por isso, foi excluída do destino limpo. O overlay passou a utilizar o controlador MediaPipe associado ao ciclo de vida de `LifecycleService`.
 
-## Native rendering corrections
+## Correções de renderização nativa
 
-- Initialize EGL surface width and height before loading a Cubism model.
-- Defer the first model load until `OnSurfaceChanged` supplies valid dimensions.
-- Reject missing model settings and missing `.moc3` files before parsing.
-- Skip missing or invalid textures instead of dereferencing null texture data.
-- Guard motion, hit-test and draw operations when the model or renderer is unavailable.
-- Release JNI local references after asset and file reads.
-- Queue renderer commands received before the TextureView surface is ready.
-- Log EGL initialization, swap and native render-thread failures instead of silently swallowing them.
+- Inicializar a largura e a altura da superfície EGL antes de carregar um modelo Cubism.
+- Adiar o primeiro carregamento do modelo até que `OnSurfaceChanged` forneça dimensões válidas.
+- Rejeitar configurações de modelo ausentes e arquivos `.moc3` inexistentes antes da análise.
+- Ignorar texturas ausentes ou inválidas em vez de acessar dados nulos.
+- Proteger operações de movimento, teste de toque e desenho quando o modelo ou renderizador não estiver disponível.
+- Liberar referências JNI locais após leituras de recursos e arquivos.
+- Enfileirar comandos do renderizador recebidos antes de a superfície TextureView estar pronta.
+- Registrar falhas de inicialização, troca de quadros e renderização nativa EGL em vez de ignorá-las silenciosamente.
 
-## Build-system corrections
+## Correções do sistema de compilação
 
-- Removed MNN source sets and native targets from the destination.
-- Removed duplicate shader asset directories; the two required sprite shaders live in the app asset directory.
-- Configured the Cubism Framework's OpenGL backend before adding its CMake project.
-- Added a pinned asset-provisioning script. It downloads the SDK archive and copies the Hiyori sample textures from that archive. It does not clone the base repository.
+- Remover conjuntos de fontes MNN e alvos nativos do destino.
+- Remover diretórios duplicados de shaders; os dois shaders necessários para sprites ficam no diretório de recursos do aplicativo.
+- Configurar o backend OpenGL do Cubism Framework antes de adicionar seu projeto CMake.
+- Adicionar um script fixado de provisionamento de recursos. Ele baixa o arquivo SDK e copia as texturas do modelo de exemplo Hiyori desse arquivo. Ele não clona o repositório-base.
 
-## Intentionally excluded base content
+## Conteúdo do repositório-base excluído intencionalmente
 
-- `tracking-integration/` and `ThirdParty/MNN/`: experimental MNN/VirtualFaceCapture integration, not used by the selected MediaPipe pipeline.
-- `.github/workflows/import-flope.yml`: workflow that imports another project and can replace the working tree; unsafe for this migration.
-- Nested `FoxGirlSupremacy/app/`: legacy application project, not the destination app.
-- `cubismFramework/`: separate/unused module not included by the root Gradle settings.
-- Stale status and handoff documents that describe older build arrangements; replaced with current project documentation.
+- `tracking-integration/` e `ThirdParty/MNN/`: integração experimental MNN/VirtualFaceCapture, não utilizada pelo mecanismo MediaPipe selecionado naquela etapa.
+- `.github/workflows/import-flope.yml`: fluxo de trabalho que importa outro projeto e pode substituir a árvore de trabalho; inseguro para esta migração.
+- `FoxGirlSupremacy/app/`: projeto de aplicativo legado, não utilizado pelo aplicativo de destino.
+- `cubismFramework/`: módulo separado e não utilizado, não incluído nas configurações Gradle da raiz.
+- Documentos antigos de estado e transferência que descreviam configurações de compilação anteriores; substituídos pela documentação atual do projeto.
 
-The Live2D Native SDK and Hiyori sample assets retain Live2D's own license terms. The repository's MIT license does not override them.
+O Live2D Native SDK e os recursos do modelo de exemplo Hiyori mantêm os termos de licença próprios da Live2D. A licença MIT do repositório não substitui esses termos.
 
-## Validation status
+## Estado da validação
 
-The workflow has successfully provisioned the SDK archive and reached Gradle configuration. Earlier runs exposed and fixed duplicate shader assets and a missing Cubism OpenGL CMake variable. A clean build of the latest commit is still pending; no APK is being described as verified until that run succeeds.
+O fluxo de trabalho já provisionou o arquivo SDK e chegou à configuração do Gradle. Execuções anteriores revelaram e corrigiram shaders duplicados e uma variável CMake ausente do Cubism OpenGL. Uma compilação limpa do commit mais recente ainda precisa ser confirmada; nenhum APK deve ser descrito como verificado até que essa execução seja concluída com sucesso.
