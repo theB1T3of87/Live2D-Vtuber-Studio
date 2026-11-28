@@ -137,7 +137,7 @@ char* JniBridgeC::LoadFileAsBytesFromJava(const char* filePath, unsigned int* ou
         return NULL;
     }
 
-    char* buffer = new (std::nothrow) char[static_cast<size_t>(length)];
+    char* buffer = new (std::nothrow) char[length];
     if (buffer == NULL)
     {
         env->DeleteLocalRef(obj);
