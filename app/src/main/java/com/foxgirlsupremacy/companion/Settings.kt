@@ -32,6 +32,27 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_WANDER, true)
         set(value) = prefs.edit().putBoolean(KEY_WANDER, value).apply()
 
+    // Smoothing is shared by the Studio preview and the in-game overlay.
+    var smoothingOverall: Int
+        get() = prefs.getInt(KEY_SMOOTH_OVERALL, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_SMOOTH_OVERALL, value.coerceIn(0, 100)).apply()
+
+    var smoothingHead: Int
+        get() = prefs.getInt(KEY_SMOOTH_HEAD, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_SMOOTH_HEAD, value.coerceIn(0, 100)).apply()
+
+    var smoothingEyes: Int
+        get() = prefs.getInt(KEY_SMOOTH_EYES, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_SMOOTH_EYES, value.coerceIn(0, 100)).apply()
+
+    var smoothingMouth: Int
+        get() = prefs.getInt(KEY_SMOOTH_MOUTH, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_SMOOTH_MOUTH, value.coerceIn(0, 100)).apply()
+
+    var smoothingGaze: Int
+        get() = prefs.getInt(KEY_SMOOTH_GAZE, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_SMOOTH_GAZE, value.coerceIn(0, 100)).apply()
+
     var menuColor: String
         get() {
             val stored = prefs.getString(KEY_MENU_COLOR, "#9C27B0") ?: "#9C27B0"
@@ -77,5 +98,10 @@ class Settings(context: Context) {
         const val KEY_MENU_COLOR = "menu_color"
         const val KEY_POS_X = "pos_x"
         const val KEY_POS_Y = "pos_y"
+        private const val KEY_SMOOTH_OVERALL = "smoothing_overall"
+        private const val KEY_SMOOTH_HEAD = "smoothing_head"
+        private const val KEY_SMOOTH_EYES = "smoothing_eyes"
+        private const val KEY_SMOOTH_MOUTH = "smoothing_mouth"
+        private const val KEY_SMOOTH_GAZE = "smoothing_gaze"
     }
 }
