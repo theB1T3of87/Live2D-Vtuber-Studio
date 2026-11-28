@@ -88,12 +88,22 @@ class StudioActivity : AppCompatActivity() {
             ),
         )
 
-        renderer = VirtualFaceCaptureRenderer(this, model.dir, model.jsonFile) {
-            runOnUiThread {
-                statusText.text = "Modelo carregado: ${model.id}"
-                applyManualParameters()
-            }
-        }
+        renderer = VirtualFaceCaptureRenderer(
+            appContext = this,
+            modelDir = model.dir,
+            modelJson = model.jsonFile,
+            onReady = {
+                runOnUiThread {
+                    statusText.text = "Modelo carregado: ${model.id}"
+                    applyManualParameters()
+                }
+            },
+            onError = {
+                runOnUiThread {
+                    statusText.text = "Falha ao carregar o modelo. Confira os arquivos importados."
+                }
+            },
+        )
         preview.addView(
             renderer.createView(this),
             FrameLayout.LayoutParams(
@@ -268,7 +278,12 @@ class StudioActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        if (::renderer.isInitialized) renderer.onPause()
+        // Release Camera2 when Studio leaves the foreground. When finishing,
+        // keep the GL thread alive until dispose() queues native teardown.
+        if (tracking) stopTracking()
+        if (::renderer.isInitialized && !isFinishing && !isChangingConfigurations) {
+            renderer.onPause()
+        }
         super.onPause()
     }
 
