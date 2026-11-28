@@ -124,7 +124,9 @@ class Live2DAvatarAdapter(
         val frownMouth = (
             (blendShapes.mouthFrownLeft + blendShapes.mouthFrownRight) * 0.5f
         ).coerceIn(0f, 1f)
-        val mouthFormTarget = (smileMouth - frownMouth).coerceIn(-1f, 1f)
+        // Native Cubism bridge expects MouthForm in [0, 2], with 1 as neutral.
+        // Its build-time patch forwards the positive half to dedicated smile IDs.
+        val mouthFormTarget = (1f + smileMouth - frownMouth).coerceIn(0f, 2f)
 
         val pitchTarget = -pitch.normalize(headPose.pitch)
         val yawTarget = -yaw.normalize(headPose.yaw)
