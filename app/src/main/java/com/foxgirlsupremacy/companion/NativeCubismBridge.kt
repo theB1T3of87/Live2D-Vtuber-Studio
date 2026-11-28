@@ -38,6 +38,7 @@ object NativeCubismBridge {
     @JvmStatic external fun nativeDetachCurrentThread()
     @JvmStatic external fun nativeOnSurfaceCreated()
     @JvmStatic external fun nativeOnSurfaceChanged(width: Int, height: Int)
+    @JvmStatic external fun nativeIsModelLoaded(): Boolean
     @JvmStatic external fun nativeOnDrawFrame()
     @JvmStatic external fun nativeOnTouchesBegan(x: Float, y: Float)
     @JvmStatic external fun nativeOnTouchesEnded(x: Float, y: Float)
