@@ -712,7 +712,12 @@ void LAppModel::SetupTextures()
 {
     if (_modelSetting == NULL || _model == NULL) return;
     LAppTextureManager* textureManager = LAppDelegate::GetInstance()->GetTextureManager();
-    if (textureManager == NULL) return;
+    Rendering::CubismRenderer_OpenGLES2* renderer = GetRenderer<Rendering::CubismRenderer_OpenGLES2>();
+    if (textureManager == NULL || renderer == NULL)
+    {
+        LAppPal::PrintLogLn("[Live2D] Texture setup skipped because the renderer is unavailable.");
+        return;
+    }
 
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
@@ -733,15 +738,13 @@ void LAppModel::SetupTextures()
             continue;
         }
 
-        Rendering::CubismRenderer_OpenGLES2* renderer = GetRenderer<Rendering::CubismRenderer_OpenGLES2>();
-        if (renderer == NULL) continue;
         renderer->BindTexture(modelTextureNumber, texture->id);
     }
 
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
-    GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->IsPremultipliedAlpha(true);
+    renderer->IsPremultipliedAlpha(true);
 #else
-    GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->IsPremultipliedAlpha(false);
+    renderer->IsPremultipliedAlpha(false);
 #endif
 }
 
