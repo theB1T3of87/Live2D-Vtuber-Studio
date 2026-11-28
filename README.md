@@ -278,9 +278,11 @@ O repositório final será preparado após a conclusão do desenvolvimento e da 
 
 ## Download
 
-**Download oficial: em breve.**
+< **APK de desenvolvimento mais recente:** [Baixar Live2D Vtuber Studio (APK)](https://github.com/theB1T3of87/Live2D-Vtuber-Studio/actions/runs/46193925618)
 
-O link oficial de lançamento será adicionado aqui quando o aplicativo estiver pronto para distribuição pública. Até lá, os APKs gerados a partir deste repositório devem ser considerados versões de desenvolvimento.
+A compilação acima foi concluída com sucesso em 28/11/2026. Na página da compilação, baixe o artefato **`Live2D-Vtuber-Studio-debug`** na seção **Artifacts**; o arquivo ZIP contém `app-debug.apk`. Extraia o APK e instale-o em um dispositivo Android ARM64 compatível.
+
+> Esta é uma versão de desenvolvimento (debug), não um lançamento estável. O artefato fica disponível até 26/02/2027.
 
 ## Contribuições e relatos de bugs
 
