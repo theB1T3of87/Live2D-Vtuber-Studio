@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <em>Created and maintained by <strong>Fox Girl Supremacy</strong></em><br>
   <em>Open-source application code · Android · Live2D Cubism · On-device face tracking</em>
 </p>
 
@@ -235,10 +236,13 @@ Open the project in Android Studio to inspect, build, or install it on a connect
 
 ## Credits and acknowledgements
 
-This project builds on the work of other developers and organizations. Their software, SDKs, models, and licenses remain theirs.
+**Fox Girl Supremacy** is the creator and maintainer identity behind Live2D VTuber Studio. The application-specific code, Android interface, companion features, and integration work are developed as part of this project.
+
+This project also builds on the work of other developers and organizations. Their software, SDKs, models, and licenses remain theirs.
 
 | Project / creator | Contribution |
 |---|---|
+| **Fox Girl Supremacy** | Original application project, Android app development, interface, companion system, and integration work. |
 | [Voine — VirtualFaceCapture-MNN](https://github.com/Voine/VirtualFaceCapture-MNN) | Upstream Android face-capture pipeline and integrated Live2D renderer reference. |
 | [Alibaba — MNN](https://github.com/alibaba/MNN) | Neural-network inference engine used by VirtualFaceCapture-MNN. |
 | [Live2D Inc.](https://www.live2d.com/) | Live2D Cubism SDK, Core, framework, and official sample resources. |
