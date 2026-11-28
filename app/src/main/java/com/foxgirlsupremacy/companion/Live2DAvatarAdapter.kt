@@ -79,16 +79,16 @@ class Live2DAvatarAdapter(
 
     // A slightly longer time constant removes head jitter without making
     // intentional turns feel delayed.
-    private val smoothPitch = SmoothValue(105f)
-    private val smoothYaw = SmoothValue(105f)
-    private val smoothRoll = SmoothValue(90f)
+    private val smoothPitch = SmoothValue(82f)
+    private val smoothYaw = SmoothValue(82f)
+    private val smoothRoll = SmoothValue(72f)
 
-    private val smoothMouthForm = SmoothValue(65f)
-    private val smoothMouthOpen = SmoothValue(45f)
-    private val smoothEyeLeft = SmoothValue(45f)
-    private val smoothEyeRight = SmoothValue(45f)
-    private val smoothGazeX = SmoothValue(75f)
-    private val smoothGazeY = SmoothValue(75f)
+    private val smoothMouthForm = SmoothValue(48f)
+    private val smoothMouthOpen = SmoothValue(34f)
+    private val smoothEyeLeft = SmoothValue(36f)
+    private val smoothEyeRight = SmoothValue(36f)
+    private val smoothGazeX = SmoothValue(52f)
+    private val smoothGazeY = SmoothValue(52f)
 
     private var lastFrameNanos = 0L
 
@@ -116,7 +116,9 @@ class Live2DAvatarAdapter(
      * response times (blinks and mouth remain faster than head movement).
      */
     fun setSmoothing(amount: Float) {
-        val multiplier = (0.5f + amount.coerceIn(0f, 1f) * 1.5f)
+        // Keep enough filtering to suppress sensor noise without making the
+        // avatar feel delayed. The default 0.5 setting is close to 1x response.
+        val multiplier = (0.65f + amount.coerceIn(0f, 1f) * 0.9f)
         listOf(
             smoothPitch, smoothYaw, smoothRoll,
             smoothMouthForm, smoothMouthOpen,
@@ -149,7 +151,11 @@ class Live2DAvatarAdapter(
             (1f - blendShapes.eyeBlinkRight) * (1f - smileEyeRight * 0.22f)
         ).coerceIn(0f, 1f)
 
-        val mouthOpenTarget = blendShapes.jawOpen.coerceIn(0f, 1f)
+        // The tracker can report tiny jaw values while the mouth is closed.
+        // Ignore that sensor noise, then preserve the full expressive range.
+        val rawMouthOpen = blendShapes.jawOpen.coerceIn(0f, 1f)
+        val mouthOpenTarget = if (rawMouthOpen < 0.055f) 0f
+            else ((rawMouthOpen - 0.055f) / 0.945f).coerceIn(0f, 1f)
 
         // Positive smile drives the mouth-form parameter; frown remains
         // negative. Jaw opening stays on its own independent parameter.
@@ -163,16 +169,24 @@ class Live2DAvatarAdapter(
         // Its build-time patch forwards the positive half to dedicated smile IDs.
         val mouthFormTarget = (1f + smileMouth - frownMouth).coerceIn(0f, 2f)
 
-        val pitchTarget = -pitch.normalize(headPose.pitch)
-        val yawTarget = -yaw.normalize(headPose.yaw)
-        val rollTarget = roll.normalize(headPose.roll)
+        // Small pose fluctuations around the neutral position are camera
+        // noise, not intentional movement. A compact dead zone removes jitter.
+        fun stabilizedAngle(value: Float): Float =
+            if (kotlin.math.abs(value) < 0.9f) 0f
+            else value - kotlin.math.sign(value) * 0.9f
+
+        val pitchTarget = -pitch.normalize(stabilizedAngle(headPose.pitch))
+        val yawTarget = -yaw.normalize(stabilizedAngle(headPose.yaw))
+        val rollTarget = roll.normalize(stabilizedAngle(headPose.roll))
 
         val leftEyeX = blendShapes.eyeLookOutLeft - blendShapes.eyeLookInLeft
         val rightEyeX = blendShapes.eyeLookInRight - blendShapes.eyeLookOutRight
-        val gazeXTarget = ((leftEyeX + rightEyeX) * 0.5f).coerceIn(-1f, 1f)
+        val rawGazeX = ((leftEyeX + rightEyeX) * 0.5f).coerceIn(-1f, 1f)
         val leftEyeY = blendShapes.eyeLookUpLeft - blendShapes.eyeLookDownLeft
         val rightEyeY = blendShapes.eyeLookUpRight - blendShapes.eyeLookDownRight
-        val gazeYTarget = ((leftEyeY + rightEyeY) * 0.5f).coerceIn(-1f, 1f)
+        val rawGazeY = ((leftEyeY + rightEyeY) * 0.5f).coerceIn(-1f, 1f)
+        val gazeXTarget = if (kotlin.math.abs(rawGazeX) < 0.045f) 0f else rawGazeX
+        val gazeYTarget = if (kotlin.math.abs(rawGazeY) < 0.045f) 0f else rawGazeY
 
         val pitchValue = smoothPitch.update(pitchTarget, deltaMs)
         val yawValue = smoothYaw.update(yawTarget, deltaMs)

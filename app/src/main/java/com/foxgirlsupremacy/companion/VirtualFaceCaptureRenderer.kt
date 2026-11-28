@@ -15,6 +15,7 @@ import com.live2d.demo.JniBridgeJava
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Overlay-capable host for the VirtualFaceCapture project's own Cubism renderer.
@@ -36,6 +37,10 @@ class VirtualFaceCaptureRenderer(
     private var animationsEnabled = true
     @Volatile private var faceTrackingActive = false
     @Volatile private var nativeStarted = false
+    // Cubism's JNI bridge owns process-wide native singletons. Studio and the
+    // floating overlay must never initialize them concurrently during Activity
+    // transitions; the GL thread holds this lock for the full native lifetime.
+    private var runtimeLockHeld = false
     private val avatarAdapter = Live2DAvatarAdapter(::postNative)
 
     override fun createView(context: Context): View {
@@ -63,6 +68,13 @@ class VirtualFaceCaptureRenderer(
             setRenderer(object : GLSurfaceView.Renderer {
                 override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                     try {
+                        // Serialize the process-wide Cubism singleton across the
+                        // Studio preview and overlay renderers. A new GL thread waits
+                        // here until the previous renderer has completed native teardown.
+                        if (!runtimeLockHeld) {
+                            cubismRuntimeLock.lock()
+                            runtimeLockHeld = true
+                        }
                         // Build LAppView before Cubism initializes its GL shaders.
                         if (nativeStarted) {
                             JniBridgeJava.nativeOnStop()
@@ -200,6 +212,10 @@ class VirtualFaceCaptureRenderer(
                             runCatching { JniBridgeJava.nativeOnDestroy() }
                         }
                     } finally {
+                        if (runtimeLockHeld) {
+                            runtimeLockHeld = false
+                            cubismRuntimeLock.unlock()
+                        }
                         released.countDown()
                     }
                 }
@@ -226,5 +242,6 @@ class VirtualFaceCaptureRenderer(
 
     private companion object {
         const val TAG = "VirtualFaceCaptureRenderer"
+        val cubismRuntimeLock = ReentrantLock(true)
     }
 }

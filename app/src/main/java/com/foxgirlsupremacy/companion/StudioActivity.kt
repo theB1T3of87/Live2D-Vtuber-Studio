@@ -429,8 +429,13 @@ class StudioActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        if (recording) ScreenRecordingService.stop(this)
-        if (receiverRegistered) unregisterReceiver(recordingReceiver)
+        // ScreenRecordingService is intentionally independent from this Activity.
+        // Leaving Studio must not stop an active recording: the overlay is loaded
+        // by MainActivity after this Activity finishes.
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(recordingReceiver) }
+            receiverRegistered = false
+        }
         tracker?.stop()
         tracker = null
         if (::renderer.isInitialized) renderer.dispose()
