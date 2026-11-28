@@ -63,11 +63,20 @@ class StudioActivity : AppCompatActivity() {
             return
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        val rootScroll = ScrollView(this).apply {
+            isFillViewport = true
+            isSmoothScrollingEnabled = true
             setBackgroundColor(Color.rgb(20, 18, 28))
         }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+            setBackgroundColor(Color.rgb(20, 18, 28))
+        }
+        rootScroll.addView(root, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
 
         val title = TextView(this).apply {
             text = "Estúdio Live2D"
@@ -154,16 +163,39 @@ class StudioActivity : AppCompatActivity() {
         actions.addView(backButton, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(actions)
 
-        val parameterScroll = ScrollView(this)
         val parameterPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(24))
         }
-        parameterScroll.addView(parameterPanel)
-        root.addView(
-            parameterScroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
+        root.addView(parameterPanel)
+
+        val smoothingTitle = TextView(this).apply {
+            text = "Suavização do Face Tracking"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        parameterPanel.addView(smoothingTitle)
+        val smoothingHint = TextView(this).apply {
+            text = "0% = resposta imediata • 100% = mais suave e gradual. As alterações também valem para o overlay."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+        }
+        parameterPanel.addView(smoothingHint)
+        val smoothingSettings = Settings(this)
+        addSmoothingControl(parameterPanel, "Geral", smoothingSettings.smoothingOverall) { smoothingSettings.smoothingOverall = it }
+        addSmoothingControl(parameterPanel, "Cabeça", smoothingSettings.smoothingHead) { smoothingSettings.smoothingHead = it }
+        addSmoothingControl(parameterPanel, "Olhos", smoothingSettings.smoothingEyes) { smoothingSettings.smoothingEyes = it }
+        addSmoothingControl(parameterPanel, "Boca", smoothingSettings.smoothingMouth) { smoothingSettings.smoothingMouth = it }
+        addSmoothingControl(parameterPanel, "Olhar", smoothingSettings.smoothingGaze) { smoothingSettings.smoothingGaze = it }
+
+        val manualTitle = TextView(this).apply {
+            text = "Parâmetros manuais do modelo"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(18), 0, dp(4))
+        }
+        parameterPanel.addView(manualTitle)
 
         addParameter(parameterPanel, "Ângulo X", -1f, 1f, angleX) { angleX = it }
         addParameter(parameterPanel, "Ângulo Y", -1f, 1f, angleY) { angleY = it }
@@ -175,7 +207,39 @@ class StudioActivity : AppCompatActivity() {
         addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
         addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
 
-        setContentView(root)
+        setContentView(rootScroll)
+    }
+
+    private fun addSmoothingControl(
+        parent: LinearLayout,
+        label: String,
+        initial: Int,
+        onValue: (Int) -> Unit,
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        val valueText = TextView(this).apply {
+            text = "$label: $initial%"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+        }
+        val seek = SeekBar(this).apply {
+            max = 100
+            progress = initial.coerceIn(0, 100)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    valueText.text = "$label: $progress%"
+                    onValue(progress)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        }
+        row.addView(valueText)
+        row.addView(seek)
+        parent.addView(row)
     }
 
     private fun addParameter(
