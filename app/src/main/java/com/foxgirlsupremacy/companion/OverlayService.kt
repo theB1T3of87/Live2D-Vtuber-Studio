@@ -279,7 +279,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                     markOverlayReady()
                 }
             },
-        )
+        ).also { settings.applyStudioConfiguration(it) }
     }
 
     private fun markOverlayReady() {
@@ -404,6 +404,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                 overlayView?.let { windowManager.updateViewLayout(it, params) }
             }
             Settings.KEY_ANIMATIONS -> renderer.setAnimationsEnabled(settings.animationsEnabled)
+            Settings.KEY_STUDIO_RENDER_FPS, Settings.KEY_TRACKING_SMOOTHING -> {
+                (renderer as? VirtualFaceCaptureRenderer)?.let { settings.applyStudioConfiguration(it) }
+            }
             Settings.KEY_WANDER -> controller.wanderEnabled = settings.wanderEnabled
             Settings.KEY_FACE_TRACKING -> { startForegroundNotification(); updateFaceTracking() }
             Settings.KEY_MODEL -> rebuildOverlay()
