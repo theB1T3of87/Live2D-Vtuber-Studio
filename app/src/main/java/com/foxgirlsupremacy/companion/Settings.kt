@@ -48,7 +48,10 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString(KEY_MENU_COLOR, value).apply()
 
     var modelId: String
-        get() = prefs.getString(KEY_MODEL, "hiyori") ?: "hiyori"
+        get() {
+            val stored = prefs.getString(KEY_MODEL, "") ?: ""
+            return if (stored.equals("hiyori", ignoreCase = true)) "" else stored
+        }
         set(value) = prefs.edit().putString(KEY_MODEL, value).apply()
 
     var posX: Int
