@@ -533,7 +533,7 @@ void LAppModel::Update()
 
 CubismMotionQueueEntryHandle LAppModel::StartMotion(const csmChar* group, csmInt32 no, csmInt32 priority, ACubismMotion::FinishedMotionCallback onFinishedMotionHandler, ACubismMotion::BeganMotionCallback onBeganMotionHandler)
 {
-    if (_modelSetting == NULL || no < 0 || _modelSetting->GetMotionCount(group) <= no)
+    if (_modelSetting == NULL || _model == NULL || no < 0 || _modelSetting->GetMotionCount(group) <= no)
     {
         return InvalidMotionQueueEntryHandleValue;
     }
