@@ -38,7 +38,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     private lateinit var windowManager: WindowManager
     private lateinit var renderer: CharacterRenderer
-    private var faceTrackingController: FaceTrackingController? = null
+    private var faceTrackingController: VirtualFaceCaptureController? = null
     private lateinit var settings: Settings
     private lateinit var animMapping: AnimMapping
     private lateinit var controller: CompanionController
@@ -220,7 +220,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
         }
 
-        val initiallyTouchable = renderer !is Live2DRenderer
+        val initiallyTouchable = renderer !is VirtualFaceCaptureRenderer
         params = WindowManager.LayoutParams(
             spriteWidthPx,
             spriteHeightPx,
@@ -249,7 +249,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun createRenderer(): CharacterRenderer {
         val entry = Live2DModels.resolve(this, settings.modelId)
             ?: return PlaceholderRenderer()
-        return Live2DRenderer(this, entry.dir, entry.jsonFile) {
+        return VirtualFaceCaptureRenderer(this, entry.dir, entry.jsonFile) {
             handler.post { markOverlayReady() }
         }
     }
@@ -337,16 +337,22 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         faceTrackingController?.stop()
         faceTrackingController = null
         updateTrackingStatus(null)
-        val liveRenderer = renderer as? Live2DRenderer
-        if (!settings.faceTrackingEnabled || ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED || liveRenderer == null) {
-            liveRenderer?.setFaceTrackingData(null)
+        val liveRenderer = renderer as? VirtualFaceCaptureRenderer
+        if (!settings.faceTrackingEnabled ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+            liveRenderer == null
+        ) {
+            liveRenderer?.setFaceTrackingActive(false)
             return
         }
-        updateTrackingStatus("Iniciando…")
-        faceTrackingController = FaceTrackingController(
-            this,
-            this,
-            onTracking = { data -> liveRenderer.setFaceTrackingData(data) },
+
+        liveRenderer.setFaceTrackingActive(true)
+        updateTrackingStatus("Iniciando VirtualFaceCapture…")
+        faceTrackingController = VirtualFaceCaptureController(
+            context = this,
+            onFrame = { blendShapes, headPose ->
+                liveRenderer.onFaceCaptureFrame(blendShapes, headPose)
+            },
             onStatus = ::updateTrackingStatus,
         ).also { it.start() }
     }
