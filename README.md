@@ -278,9 +278,9 @@ O repositório final será preparado após a conclusão do desenvolvimento e da 
 
 ## Download
 
-**APK de desenvolvimento mais recente:** [Abrir a compilação corrigida (APK)](https://github.com/theB1T3of87/Live2D-Vtuber-Studio/actions/runs/46196641888)
+**APK de desenvolvimento mais recente:** [Abrir a compilação corrigida (APK)](https://github.com/theB1T3of87/Live2D-Vtuber-Studio/actions/runs/46197403083)
 
-Esta compilação inclui a correção do tema laranja, o botão de calibração na tela inicial e a remoção do modelo de demonstração Hiyori. Quando o GitHub Actions concluir com sucesso, baixe o artefato **`Live2D-Vtuber-Studio-debug`** na seção **Artifacts** da página; o arquivo ZIP contém `app-debug.apk`. Extraia o APK e instale-o em um dispositivo Android ARM64 compatível.
+Esta compilação inclui correções no rastreamento e renderização, restauração do controle de FPS mínimo e sincronização do estado do gravador. Quando o GitHub Actions concluir com sucesso, baixe o artefato **`Live2D-Vtuber-Studio-debug`** na seção **Artifacts** da página; o arquivo ZIP contém `app-debug.apk`. Extraia o APK e instale-o em um dispositivo Android ARM64 compatível.
 
 > Esta é uma versão de desenvolvimento (debug), não um lançamento estável.
 ## Contribuições e relatos de bugs
