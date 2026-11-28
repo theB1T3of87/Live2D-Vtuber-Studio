@@ -2,6 +2,8 @@ target_sources(${APP_NAME}
   PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/L2DMath/CubismTargetPointEx.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/L2DMath/CubismTargetPointEx.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/Rendering/OpenGL/CubismOffscreenSurface_OpenGLES2.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/JniBridgeC.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/JniBridgeC.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/LAppAllocator.cpp
