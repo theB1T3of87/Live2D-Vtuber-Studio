@@ -31,6 +31,7 @@ class VirtualFaceCaptureRenderer(
     private var scale = 1f
     private var animationsEnabled = true
     @Volatile private var faceTrackingActive = false
+    @Volatile private var nativeStarted = false
     private val avatarAdapter = Live2DAvatarAdapter(::postNative)
 
     override fun createView(context: Context): View {
@@ -38,6 +39,7 @@ class VirtualFaceCaptureRenderer(
         JniBridgeJava.setLive2DLoadInterface(object : JniBridgeJava.Live2DLoadInterface {
             override fun onLoadError() {
                 Log.e(TAG, "VirtualFaceCapture Cubism model failed to load")
+                main.post { if (!disposed.get()) onReady() }
             }
 
             override fun onLoadDone() {
@@ -58,7 +60,12 @@ class VirtualFaceCaptureRenderer(
                 override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                     try {
                         // Build LAppView before Cubism initializes its GL shaders.
+                        if (nativeStarted) {
+                            JniBridgeJava.nativeOnStop()
+                            nativeStarted = false
+                        }
                         JniBridgeJava.nativeOnStart()
+                        nativeStarted = true
                         JniBridgeJava.nativeOnSurfaceCreated()
                         JniBridgeJava.nativeAutoBlinkEyes(animationsEnabled && !faceTrackingActive)
                         JniBridgeJava.nativeProjectManualEyeBall(true)
