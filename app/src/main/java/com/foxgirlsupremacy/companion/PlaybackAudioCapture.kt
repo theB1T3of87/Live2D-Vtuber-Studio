@@ -100,11 +100,12 @@ internal class PlaybackAudioCapture(
             // When mixing speaker playback with the microphone, cancel the
             // speaker signal from the mic path so it is not recorded twice
             // with an acoustic delay (the common "echo" heard in mixed mode).
-            if (playback != null && microphone != null &&
+            val micForEchoCancellation = microphone
+            if (playback != null && micForEchoCancellation != null &&
                 AcousticEchoCanceler.isAvailable()
             ) {
                 echoCanceler = runCatching {
-                    AcousticEchoCanceler.create(microphone.audioSessionId)?.apply {
+                    AcousticEchoCanceler.create(micForEchoCancellation.audioSessionId)?.apply {
                         enabled = true
                     }
                 }.getOrNull()
