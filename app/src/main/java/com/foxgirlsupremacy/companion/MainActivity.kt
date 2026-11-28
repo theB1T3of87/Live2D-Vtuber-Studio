@@ -133,6 +133,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.button_studio).setOnClickListener {
             openStudioAfterOverlayStops()
         }
+        findViewById<MaterialButton>(R.id.button_recalibrate).setOnClickListener {
+            val requested = OverlayService.recalibrate(this)
+            Toast.makeText(
+                this,
+                if (requested) "Recalibrando posição neutra…" else "Ative o personagem e o rastreamento facial primeiro.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
         sizeValue = findViewById(R.id.text_size_value)
@@ -311,6 +319,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun themeForMenuColor(color: String): Int = when (color.uppercase()) {
         "#F44336" -> R.style.Theme_VTuber_Red
+        "#FF9800" -> R.style.Theme_VTuber_Orange
         "#FDD835" -> R.style.Theme_VTuber_Yellow
         "#4CAF50" -> R.style.Theme_VTuber_Green
         "#2196F3" -> R.style.Theme_VTuber_Blue
@@ -403,7 +412,7 @@ class MainActivity : AppCompatActivity() {
                 text = name
                 isCheckable = true
                 chipBackgroundColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(hex))
-                setTextColor(if (name == "Yellow") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                setTextColor(if (name == "Amarelo") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                 isChecked = settings.menuColor.equals(hex, ignoreCase = true)
                 setOnClickListener { if (!settings.menuColor.equals(hex, true)) { settings.menuColor = hex; recreate() } }
             }
