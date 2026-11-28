@@ -54,22 +54,34 @@ class VirtualFaceCaptureRenderer(
             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
             holder.setFormat(PixelFormat.TRANSLUCENT)
             setZOrderOnTop(true)
-            setRenderer(GLRenderer())
+            setRenderer(object : GLSurfaceView.Renderer {
+                override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                    try {
+                        // Build LAppView before Cubism initializes its GL shaders.
+                        JniBridgeJava.nativeOnStart()
+                        JniBridgeJava.nativeOnSurfaceCreated()
+                        JniBridgeJava.nativeAutoBlinkEyes(animationsEnabled && !faceTrackingActive)
+                        JniBridgeJava.nativeProjectManualEyeBall(true)
+                        JniBridgeJava.nativeBreath(animationsEnabled)
+                        JniBridgeJava.nativeProjectScale(scale)
+                        JniBridgeJava.nativeProjectChangeTo(modelDir, modelJson)
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Could not initialize VirtualFaceCapture renderer", error)
+                    }
+                }
+
+                override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+                    runCatching { JniBridgeJava.nativeOnSurfaceChanged(width, height) }
+                        .onFailure { Log.e(TAG, "Cubism surface resize failed", it) }
+                }
+
+                override fun onDrawFrame(gl: GL10?) {
+                    runCatching { JniBridgeJava.nativeOnDrawFrame() }
+                        .onFailure { Log.e(TAG, "Cubism frame render failed", it) }
+                }
+            })
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
             this@VirtualFaceCaptureRenderer.surface = this
-
-            queueEvent {
-                try {
-                    JniBridgeJava.nativeOnStart()
-                    JniBridgeJava.nativeAutoBlinkEyes(animationsEnabled && !faceTrackingActive)
-                    JniBridgeJava.nativeProjectManualEyeBall(true)
-                    JniBridgeJava.nativeBreath(animationsEnabled)
-                    JniBridgeJava.nativeProjectScale(scale)
-                    JniBridgeJava.nativeProjectChangeTo(modelDir, modelJson)
-                } catch (error: Exception) {
-                    Log.e(TAG, "Could not initialize VirtualFaceCapture renderer", error)
-                }
-            }
         }
     }
 
