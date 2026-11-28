@@ -135,6 +135,8 @@ class ScreenRecordingService : Service() {
                 mediaRecorder.surface, null, null
             )
             mediaRecorder.start()
+            isRecording = true
+            isStopping = false
             updateNotification("Gravando tela e áudio • MP4")
         } catch (t: Throwable) {
             sendBroadcast(Intent(ACTION_ERROR).setPackage(packageName).putExtra(
@@ -148,6 +150,7 @@ class ScreenRecordingService : Service() {
     private fun stopRecording() {
         if (stopping) return
         stopping = true
+        isStopping = true
         val activeRecorder = recorder
         recorder = null
         try { activeRecorder?.stop() } catch (_: Throwable) { }
@@ -195,6 +198,8 @@ class ScreenRecordingService : Service() {
             stagingVideo = null
             stagingAudio = null
             outputUri = null
+            isRecording = false
+            isStopping = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -296,6 +301,10 @@ class ScreenRecordingService : Service() {
         const val AUDIO_MIC = "mic"
         const val AUDIO_INTERNAL = "internal"
         const val AUDIO_BOTH = "both"
+        @Volatile var isRecording: Boolean = false
+            private set
+        @Volatile var isStopping: Boolean = false
+            private set
         private const val CHANNEL_ID = "screen_recording"
         private const val NOTIFICATION_ID = 4207
 

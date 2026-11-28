@@ -32,6 +32,10 @@ class Settings(context: Context) {
         get() = prefs.getFloat(KEY_TRACKING_SMOOTHING, 0.5f).coerceIn(0f, 1f)
         set(value) = prefs.edit().putFloat(KEY_TRACKING_SMOOTHING, value.coerceIn(0f, 1f)).apply()
 
+    var minimumTrackingFps: Int
+        get() = prefs.getInt(KEY_MINIMUM_TRACKING_FPS, 2).coerceIn(0, 10)
+        set(value) = prefs.edit().putInt(KEY_MINIMUM_TRACKING_FPS, value.coerceIn(0, 10)).apply()
+
     var faceTrackingEnabled: Boolean
         get() = prefs.getBoolean(KEY_FACE_TRACKING, false)
         set(value) = prefs.edit().putBoolean(KEY_FACE_TRACKING, value).apply()
@@ -92,6 +96,7 @@ class Settings(context: Context) {
         const val KEY_FACE_TRACKING = "face_tracking_enabled"
         const val KEY_STUDIO_RENDER_FPS = "studio_render_fps"
         const val KEY_TRACKING_SMOOTHING = "tracking_smoothing"
+        const val KEY_MINIMUM_TRACKING_FPS = "minimum_tracking_fps"
         const val KEY_MODEL = "model_id"
         const val KEY_MENU_COLOR = "menu_color"
         const val KEY_POS_X = "pos_x"

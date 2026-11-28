@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var animContainer: LinearLayout
     private lateinit var sizeSlider: Slider
     private lateinit var sizeValue: TextView
+    private lateinit var minimumFpsSlider: Slider
+    private lateinit var minimumFpsValue: TextView
     private lateinit var permissionsText: TextView
     private lateinit var grantButton: MaterialButton
     private var studioLaunchReceiver: BroadcastReceiver? = null
@@ -71,12 +73,12 @@ class MainActivity : AppCompatActivity() {
             when (intent?.action) {
                 ScreenRecordingService.ACTION_ERROR -> {
                     recording = false
-                    recordButton.text = getString(R.string.start_recording)
+                    updateRecordingUi()
                     audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: getString(R.string.recording_failed)
                 }
                 ScreenRecordingService.ACTION_SAVED -> {
                     recording = false
-                    recordButton.text = getString(R.string.start_recording)
+                    updateRecordingUi()
                     val warning = intent.getStringExtra(ScreenRecordingService.EXTRA_WARNING).orEmpty()
                     audioStatus.text = if (warning.isBlank()) getString(R.string.video_saved) else getString(R.string.video_saved_warning, warning)
                 }
@@ -144,6 +146,8 @@ class MainActivity : AppCompatActivity() {
         animContainer = findViewById(R.id.anim_container)
         sizeSlider = findViewById(R.id.slider_size)
         sizeValue = findViewById(R.id.text_size_value)
+        minimumFpsSlider = findViewById(R.id.slider_minimum_tracking_fps)
+        minimumFpsValue = findViewById(R.id.text_minimum_tracking_fps)
         permissionsText = findViewById(R.id.text_permissions)
         grantButton = findViewById(R.id.button_grant)
         recordButton = findViewById(R.id.button_record)
@@ -202,6 +206,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncFromPermissions()
+        recording = ScreenRecordingService.isRecording
+        updateRecordingUi()
 
         if (settings.companionEnabled && permissionsGranted()) {
             OverlayService.start(this)
@@ -214,6 +220,8 @@ class MainActivity : AppCompatActivity() {
         reactionsSwitch.isChecked = settings.reactionsEnabled
         wanderSwitch.isChecked = settings.wanderEnabled
         faceTrackingSwitch.isChecked = settings.faceTrackingEnabled
+        minimumFpsSlider.value = settings.minimumTrackingFps.toFloat()
+        updateMinimumFpsLabel(settings.minimumTrackingFps)
         sizeSlider.value = settings.scale.coerceIn(0.5f, 5.0f)
         updateSizeLabel(settings.scale)
         populateModels()
@@ -261,6 +269,11 @@ class MainActivity : AppCompatActivity() {
             updateSizeLabel(value)
         }
 
+        minimumFpsSlider.addOnChangeListener { _, value, _ ->
+            settings.minimumTrackingFps = value.toInt()
+            updateMinimumFpsLabel(value.toInt())
+        }
+
         grantButton.setOnClickListener { requestMissingPermissions() }
     }
 
@@ -293,6 +306,7 @@ class MainActivity : AppCompatActivity() {
         if (recording) {
             ScreenRecordingService.stop(this)
             recording = false
+            recordButton.isEnabled = false
             recordButton.text = getString(R.string.finishing_recording)
             audioStatus.text = getString(R.string.saving_video)
             return
@@ -331,6 +345,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSizeLabel(scale: Float) {
         sizeValue.text = "${(scale * 100).toInt()} %"
+    }
+
+    private fun updateMinimumFpsLabel(value: Int) {
+        minimumFpsValue.text = if (value == 0) "Desativado" else "$value FPS"
+    }
+
+    private fun updateRecordingUi() {
+        if (!::recordButton.isInitialized || !::audioStatus.isInitialized) return
+        when {
+            ScreenRecordingService.isStopping -> {
+                recordButton.isEnabled = false
+                recordButton.text = getString(R.string.finishing_recording)
+                audioStatus.text = getString(R.string.saving_video)
+            }
+            recording -> {
+                recordButton.isEnabled = true
+                recordButton.text = getString(R.string.stop_recording)
+                audioStatus.text = getString(R.string.recording_in_progress)
+            }
+            else -> {
+                recordButton.isEnabled = true
+                recordButton.text = getString(R.string.start_recording)
+            }
+        }
     }
 
     private fun importModel(treeUri: Uri) {
