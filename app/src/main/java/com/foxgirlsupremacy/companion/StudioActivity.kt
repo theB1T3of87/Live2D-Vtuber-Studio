@@ -123,7 +123,7 @@ class StudioActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         fpsText = TextView(this).apply {
-            text = "Tracking: — FPS"
+            text = "Rastreamento: — FPS"
             textSize = 14f
             setTextColor(Color.CYAN)
         }
@@ -267,7 +267,7 @@ class StudioActivity : AppCompatActivity() {
                 renderer.onFaceCaptureFrame(blendShapes, headPose)
             },
             onStatus = { message -> statusText.text = message },
-            onFps = { fps -> fpsText.text = "Tracking: ${"%.1f".format(fps)} FPS" },
+            onFps = { fps -> fpsText.text = "Rastreamento: ${"%.1f".format(fps)} FPS" },
             onCalibration = { calibrating ->
                 calibrationText.text = if (calibrating) "Calibração: em andamento" else "Calibração: pronta"
             },
