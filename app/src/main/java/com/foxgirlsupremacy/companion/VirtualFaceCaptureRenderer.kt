@@ -12,6 +12,8 @@ import com.example.commondata.HeadPoseData
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import com.live2d.demo.JniBridgeJava
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,6 +26,7 @@ class VirtualFaceCaptureRenderer(
     private val modelDir: String,
     private val modelJson: String,
     private val onReady: () -> Unit = {},
+    private val onError: () -> Unit = {},
 ) : CharacterRenderer {
     private val main = Handler(Looper.getMainLooper())
     private var surface: GLSurfaceView? = null
@@ -39,7 +42,7 @@ class VirtualFaceCaptureRenderer(
         JniBridgeJava.setLive2DLoadInterface(object : JniBridgeJava.Live2DLoadInterface {
             override fun onLoadError() {
                 Log.e(TAG, "VirtualFaceCapture Cubism model failed to load")
-                main.post { if (!disposed.get()) onReady() }
+                main.post { if (!disposed.get()) onError() }
             }
 
             override fun onLoadDone() {
@@ -74,6 +77,7 @@ class VirtualFaceCaptureRenderer(
                         JniBridgeJava.nativeProjectChangeTo(modelDir, modelJson)
                     } catch (error: Exception) {
                         Log.e(TAG, "Could not initialize VirtualFaceCapture renderer", error)
+                        main.post { if (!disposed.get()) onError() }
                     }
                 }
 
@@ -171,14 +175,28 @@ class VirtualFaceCaptureRenderer(
     override fun dispose() {
         if (!disposed.compareAndSet(false, true)) return
         surface?.let { view ->
-            runCatching {
+            val released = CountDownLatch(1)
+            try {
                 view.queueEvent {
-                    if (nativeStarted) runCatching { JniBridgeJava.nativeOnStop() }
-                    nativeStarted = false
-                    runCatching { JniBridgeJava.nativeOnDestroy() }
+                    try {
+                        if (nativeStarted) {
+                            runCatching { JniBridgeJava.nativeOnStop() }
+                            nativeStarted = false
+                            runCatching { JniBridgeJava.nativeOnDestroy() }
+                        }
+                    } finally {
+                        released.countDown()
+                    }
                 }
+                view.requestRender()
+                if (!released.await(1200L, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "Timed out waiting for Cubism GL teardown")
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Renderer teardown was incomplete", error)
+            } finally {
                 view.onPause()
-            }.onFailure { Log.w(TAG, "Renderer teardown was incomplete", it) }
+            }
         }
         surface = null
         JniBridgeJava.setLive2DLoadInterface(null)
