@@ -28,11 +28,31 @@ static jmethodID g_GetModelJsonFileMethodId;
 static JniBridgeC::FaceTrackingData g_faceTracking = {false, 0, 0, 0, 1, 1, 0, 0, 0, 0};
 static std::mutex g_faceTrackingMutex;
 
+static thread_local bool g_attachedByGetEnv = false;
+
 JNIEnv* GetEnv()
 {
+    if (g_JVM == NULL) return NULL;
+
     JNIEnv* env = NULL;
-    g_JVM->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
+    const jint result = g_JVM->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
+    if (result == JNI_OK) return env;
+    if (result != JNI_EDETACHED) return NULL;
+
+    // Cubism is driven by a dedicated native render thread, which is not
+    // automatically attached to the Java VM. Asset reads call back into Kotlin.
+    if (g_JVM->AttachCurrentThread(&env, NULL) != JNI_OK) return NULL;
+    g_attachedByGetEnv = true;
     return env;
+}
+
+void DetachCurrentThread()
+{
+    if (g_JVM != NULL && g_attachedByGetEnv)
+    {
+        g_JVM->DetachCurrentThread();
+        g_attachedByGetEnv = false;
+    }
 }
 
 // The VM calls JNI_OnLoad when the native library is loaded
@@ -60,7 +80,8 @@ jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
 void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved)
 {
     JNIEnv *env = GetEnv();
-    env->DeleteGlobalRef(g_JniBridgeJavaClass);
+    if (env != NULL && g_JniBridgeJavaClass != NULL) env->DeleteGlobalRef(g_JniBridgeJavaClass);
+    DetachCurrentThread();
 }
 
 Csm::csmVector<Csm::csmString> JniBridgeC::GetAssetList(const Csm::csmString& path)
@@ -196,6 +217,12 @@ void JniBridgeC::MoveTaskToBack()
 
 extern "C"
 {
+    JNIEXPORT void JNICALL
+    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeDetachCurrentThread(JNIEnv *env, jclass type)
+    {
+        DetachCurrentThread();
+    }
+
     JNIEXPORT void JNICALL
     Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnStart(JNIEnv *env, jclass type)
     {
