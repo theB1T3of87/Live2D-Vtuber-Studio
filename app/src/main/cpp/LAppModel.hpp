@@ -125,7 +125,7 @@ private:
      * @brief OpenGLのテクスチャユニットにテクスチャをロードする
      *
      */
-    void SetupTextures();
+    bool SetupTextures();
 
     /**
      * @brief   モーションデータをグループ名から一括でロードする。<br>
