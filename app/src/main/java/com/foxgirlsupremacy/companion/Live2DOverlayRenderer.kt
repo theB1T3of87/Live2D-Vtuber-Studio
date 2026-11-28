@@ -17,13 +17,17 @@ class Live2DOverlayRenderer(
     private val modelDir: String,
     private val modelJson: String,
     private val onReady: () -> Unit = {},
+    private val onError: () -> Unit = {},
 ) : CharacterRenderer {
     private var surface: OverlaySurfaceView? = null
 
     override fun createView(context: Context): View {
         JniBridgeJava.SetContext(appContext.applicationContext)
         JniBridgeJava.setLive2DLoadInterface(object : JniBridgeJava.Live2DLoadInterface {
-            override fun onLoadError() { Log.e(TAG, "Cubism model load failed") }
+            override fun onLoadError() {
+                Log.e(TAG, "Cubism model load failed; check model3.json, moc3 and PNG texture paths")
+                onError()
+            }
             override fun onLoadDone() {
                 JniBridgeJava.nativeProjectManualEyeBall(true)
                 JniBridgeJava.nativeBreath(true)
