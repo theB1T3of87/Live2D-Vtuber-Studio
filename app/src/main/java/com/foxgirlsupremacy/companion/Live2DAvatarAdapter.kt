@@ -5,6 +5,8 @@ import com.example.commondata.HeadPoseData
 import com.live2d.demo.JniBridgeJava
 import kotlin.math.max
 import kotlin.math.exp
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Maps VirtualFaceCapture's calibrated ARKit-52 output to the Cubism parameters
@@ -90,6 +92,24 @@ class Live2DAvatarAdapter(
 
     private var lastFrameNanos = 0L
 
+    // Keep only the newest face sample while the GL thread is busy.
+    // Camera inference can run faster than Cubism rendering; queueing every
+    // sample creates an ever-growing backlog and makes the avatar lag/jitter.
+    private data class NativeFrame(
+        val eyeLeft: Float,
+        val eyeRight: Float,
+        val mouthForm: Float,
+        val mouthOpen: Float,
+        val pitch: Float,
+        val yaw: Float,
+        val roll: Float,
+        val gazeX: Float,
+        val gazeY: Float,
+    )
+
+    private val latestNativeFrame = AtomicReference<NativeFrame?>(null)
+    private val nativeDispatchPending = AtomicBoolean(false)
+
     /**
      * 0 = quicker response, 0.5 = original tuning, 1 = extra smooth motion.
      * The same multiplier is applied to all channels to preserve their relative
@@ -164,16 +184,36 @@ class Live2DAvatarAdapter(
         val gazeX = smoothGazeX.update(gazeXTarget, deltaMs)
         val gazeY = smoothGazeY.update(gazeYTarget, deltaMs)
 
+        latestNativeFrame.set(
+            NativeFrame(
+                eyeLeft, eyeRight, mouthForm, mouthOpen,
+                pitchValue, yawValue, rollValue, gazeX, gazeY,
+            ),
+        )
+        scheduleNativeFrameDispatch()
+    }
+
+    private fun scheduleNativeFrameDispatch() {
+        if (!nativeDispatchPending.compareAndSet(false, true)) return
+
         dispatchToGl {
-            JniBridgeJava.nativeAutoBlinkEyes(false)
-            JniBridgeJava.nativeProjectManualEyeBall(true)
-            JniBridgeJava.nativeProjectEyeLOpen(eyeLeft)
-            JniBridgeJava.nativeProjectEyeROpen(eyeRight)
-            JniBridgeJava.nativeProjectMouthOpenY(mouthOpen)
-            JniBridgeJava.nativeProjectMouthForm(mouthForm)
-            JniBridgeJava.nativeModelEulerParameters(pitchValue, yawValue, rollValue)
-            JniBridgeJava.nativeProjectEyeBallX(gazeX)
-            JniBridgeJava.nativeProjectEyeBallY(gazeY)
+            val frame = latestNativeFrame.getAndSet(null)
+            if (frame != null) {
+                JniBridgeJava.nativeAutoBlinkEyes(false)
+                JniBridgeJava.nativeProjectManualEyeBall(true)
+                JniBridgeJava.nativeProjectEyeLOpen(frame.eyeLeft)
+                JniBridgeJava.nativeProjectEyeROpen(frame.eyeRight)
+                JniBridgeJava.nativeProjectMouthOpenY(frame.mouthOpen)
+                JniBridgeJava.nativeProjectMouthForm(frame.mouthForm)
+                JniBridgeJava.nativeModelEulerParameters(frame.pitch, frame.yaw, frame.roll)
+                JniBridgeJava.nativeProjectEyeBallX(frame.gazeX)
+                JniBridgeJava.nativeProjectEyeBallY(frame.gazeY)
+            }
+
+            nativeDispatchPending.set(false)
+            // A newer camera sample may have arrived during the GL update.
+            // Schedule exactly one more update, never one per camera frame.
+            if (latestNativeFrame.get() != null) scheduleNativeFrameDispatch()
         }
     }
 
