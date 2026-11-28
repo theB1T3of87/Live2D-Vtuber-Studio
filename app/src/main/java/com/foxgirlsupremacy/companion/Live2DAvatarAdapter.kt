@@ -79,16 +79,16 @@ class Live2DAvatarAdapter(
 
     // A slightly longer time constant removes head jitter without making
     // intentional turns feel delayed.
-    private val smoothPitch = SmoothValue(82f)
-    private val smoothYaw = SmoothValue(82f)
-    private val smoothRoll = SmoothValue(72f)
+    private val smoothPitch = SmoothValue(48f)
+    private val smoothYaw = SmoothValue(48f)
+    private val smoothRoll = SmoothValue(42f)
 
-    private val smoothMouthForm = SmoothValue(48f)
-    private val smoothMouthOpen = SmoothValue(38f)
-    private val smoothEyeLeft = SmoothValue(36f)
-    private val smoothEyeRight = SmoothValue(36f)
-    private val smoothGazeX = SmoothValue(52f)
-    private val smoothGazeY = SmoothValue(52f)
+    private val smoothMouthForm = SmoothValue(30f)
+    private val smoothMouthOpen = SmoothValue(24f)
+    private val smoothEyeLeft = SmoothValue(22f)
+    private val smoothEyeRight = SmoothValue(22f)
+    private val smoothGazeX = SmoothValue(30f)
+    private val smoothGazeY = SmoothValue(30f)
 
     private var lastFrameNanos = 0L
 
@@ -125,7 +125,7 @@ class Live2DAvatarAdapter(
     fun setSmoothing(amount: Float) {
         // Keep enough filtering to suppress sensor noise without making the
         // avatar feel delayed. The default 0.5 setting is close to 1x response.
-        val multiplier = (0.65f + amount.coerceIn(0f, 1f) * 0.9f)
+        val multiplier = (0.35f + amount.coerceIn(0f, 1f) * 0.75f)
         listOf(
             smoothPitch, smoothYaw, smoothRoll,
             smoothMouthForm, smoothMouthOpen,
@@ -145,7 +145,7 @@ class Live2DAvatarAdapter(
         ) return
 
         fun limitStep(target: Float, previous: Float): Float {
-            val maxStep = (deltaMs * 0.14f).coerceAtLeast(0.8f) // 140 deg/sec
+            val maxStep = (deltaMs * 0.28f).coerceAtLeast(1.2f) // 280 deg/sec
             return previous + (target - previous).coerceIn(-maxStep, maxStep)
         }
 
