@@ -84,6 +84,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, handler)
@@ -743,11 +744,17 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         renderer.dispose()
         overlayView?.let { windowManager.removeView(it) }
         overlayView = null
+        isRunning = false
+        sendBroadcast(Intent(ACTION_STOPPED).setPackage(packageName))
         super.onDestroy()
     }
 
 
     companion object {
+        const val ACTION_STOPPED = "com.foxgirlsupremacy.companion.action.OVERLAY_STOPPED"
+        @Volatile var isRunning: Boolean = false
+            private set
+
         private const val CHANNEL_ID = "vtuber_overlay"
         private const val NOTIF_ID = 1
         private const val TOUCH_SLOP = 12f
