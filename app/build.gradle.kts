@@ -12,8 +12,8 @@ android {
         applicationId = "com.foxgirlsupremacy.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3-mediapipe-native"
+        versionCode = 4
+        versionName = "0.4-virtualfacecapture"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++14", "-fexceptions", "-frtti") }
@@ -56,9 +56,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("androidx.camera:camera-camera2:1.4.2")
-    implementation("androidx.camera:camera-lifecycle:1.4.2")
-    implementation("androidx.camera:camera-core:1.4.2")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
-    implementation("com.google.mediapipe:tasks-vision:1.2.2")
+    implementation(project(":CommonData"))
+    implementation(project(":OpenSeeFaceProcess"))
+    implementation(project(":MediapipeFaceLandmark"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

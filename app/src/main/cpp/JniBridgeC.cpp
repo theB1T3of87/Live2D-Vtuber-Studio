@@ -5,54 +5,30 @@
  * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
  */
 
-#include "JniBridgeC.hpp"
-#include <algorithm>
-#include <mutex>
-#include <new>
 #include <jni.h>
+#include "JniBridgeC.hpp"
 #include "LAppDelegate.hpp"
 #include "LAppPal.hpp"
-#include "LAppLive2DManager.hpp"
-#include "LAppModel.hpp"
-#include "LAppDefine.hpp"
 
 using namespace Csm;
 
 static JavaVM* g_JVM; // JavaVM is valid for all threads, so just save it globally
 static jclass  g_JniBridgeJavaClass;
-static jmethodID g_GetAssetsMethodId;
 static jmethodID g_LoadFileMethodId;
 static jmethodID g_MoveTaskToBackMethodId;
-static jmethodID g_GetModelDirectoryMethodId;
-static jmethodID g_GetModelJsonFileMethodId;
-static JniBridgeC::FaceTrackingData g_faceTracking = {false, 0, 0, 0, 1, 1, 0, 0, 0, 0};
-static std::mutex g_faceTrackingMutex;
-
-static thread_local bool g_attachedByGetEnv = false;
+static jmethodID g_OnLoadErrorMethodId;
+static jmethodID g_OnLoadDoneMethodId;
+static jmethodID g_OnLoadOneMotionMethodId;
+static jmethodID g_OnMotionPlayingMethodId;
+static jmethodID g_OnMotionFinishedMethodId;
+//加载表情回调
+static jmethodID g_OnLoadOneExpressionMethodId;
 
 JNIEnv* GetEnv()
 {
-    if (g_JVM == NULL) return NULL;
-
     JNIEnv* env = NULL;
-    const jint result = g_JVM->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
-    if (result == JNI_OK) return env;
-    if (result != JNI_EDETACHED) return NULL;
-
-    // Cubism is driven by a dedicated native render thread, which is not
-    // automatically attached to the Java VM. Asset reads call back into Kotlin.
-    if (g_JVM->AttachCurrentThread(&env, NULL) != JNI_OK) return NULL;
-    g_attachedByGetEnv = true;
+    g_JVM->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
     return env;
-}
-
-void DetachCurrentThread()
-{
-    if (g_JVM != NULL && g_attachedByGetEnv)
-    {
-        g_JVM->DetachCurrentThread();
-        g_attachedByGetEnv = false;
-    }
 }
 
 // The VM calls JNI_OnLoad when the native library is loaded
@@ -66,145 +42,40 @@ jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
         return JNI_ERR;
     }
 
-    jclass clazz = env->FindClass("com/foxgirlsupremacy/companion/NativeCubismBridge");
+    jclass clazz = env->FindClass("com/live2d/demo/JniBridgeJava");
     g_JniBridgeJavaClass = reinterpret_cast<jclass>(env->NewGlobalRef(clazz));
-    g_GetAssetsMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "getAssetList", "(Ljava/lang/String;)[Ljava/lang/String;");
-    g_LoadFileMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "loadFile", "(Ljava/lang/String;)[B");
-    g_MoveTaskToBackMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "moveTaskToBack", "()V");
+    g_LoadFileMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "LoadFile", "(Ljava/lang/String;)[B");
+    g_MoveTaskToBackMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "MoveTaskToBack", "()V");
+    g_OnLoadErrorMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "OnLoadError", "()V");
+    g_OnLoadDoneMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "OnLoadDone", "()V");
+    g_OnLoadOneMotionMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "OnLoadOneMotion", "(Ljava/lang/String;ILjava/lang/String;)V");
+    g_OnLoadOneExpressionMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "OnLoadOneExpression","(Ljava/lang/String;I)V");
 
-    g_GetModelDirectoryMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "getModelDirectory", "()Ljava/lang/String;");
-    g_GetModelJsonFileMethodId = env->GetStaticMethodID(g_JniBridgeJavaClass, "getModelJsonFile", "()Ljava/lang/String;");
     return JNI_VERSION_1_6;
 }
 
 void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved)
 {
     JNIEnv *env = GetEnv();
-    if (env != NULL && g_JniBridgeJavaClass != NULL) env->DeleteGlobalRef(g_JniBridgeJavaClass);
-    DetachCurrentThread();
-}
-
-Csm::csmVector<Csm::csmString> JniBridgeC::GetAssetList(const Csm::csmString& path)
-{
-    JNIEnv* env = GetEnv();
-    if (env == NULL || g_JniBridgeJavaClass == NULL || g_GetAssetsMethodId == NULL)
-    {
-        return Csm::csmVector<Csm::csmString>();
-    }
-
-    jstring javaPath = env->NewStringUTF(path.GetRawString());
-    if (javaPath == NULL) return Csm::csmVector<Csm::csmString>();
-
-    jobjectArray obj = reinterpret_cast<jobjectArray>(
-        env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_GetAssetsMethodId, javaPath));
-    env->DeleteLocalRef(javaPath);
-
-    if (env->ExceptionCheck())
-    {
-        env->ExceptionClear();
-        if (obj != NULL) env->DeleteLocalRef(obj);
-        return Csm::csmVector<Csm::csmString>();
-    }
-    if (obj == NULL) return Csm::csmVector<Csm::csmString>();
-
-    const jsize size = env->GetArrayLength(obj);
-    Csm::csmVector<Csm::csmString> list(static_cast<unsigned int>(size));
-    for (jsize i = 0; i < size; i++)
-    {
-        jstring jstr = reinterpret_cast<jstring>(env->GetObjectArrayElement(obj, i));
-        if (jstr == NULL) continue;
-        const char* chars = env->GetStringUTFChars(jstr, nullptr);
-        if (chars != nullptr)
-        {
-            list.PushBack(Csm::csmString(chars));
-            env->ReleaseStringUTFChars(jstr, chars);
-        }
-        env->DeleteLocalRef(jstr);
-    }
-    env->DeleteLocalRef(obj);
-    return list;
+    env->DeleteGlobalRef(g_JniBridgeJavaClass);
 }
 
 char* JniBridgeC::LoadFileAsBytesFromJava(const char* filePath, unsigned int* outSize)
 {
-    if (outSize == NULL) return NULL;
-    *outSize = 0;
+    JNIEnv *env = GetEnv();
 
-    JNIEnv* env = GetEnv();
-    if (env == NULL || g_JniBridgeJavaClass == NULL || g_LoadFileMethodId == NULL || filePath == NULL)
-    {
+    // ファイルロード
+    jbyteArray obj = (jbyteArray)env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_LoadFileMethodId, env->NewStringUTF(filePath));
+
+    if (obj) {
+        *outSize = static_cast<unsigned int>(env->GetArrayLength(obj));
+
+        char* buffer = new char[*outSize];
+        env->GetByteArrayRegion(obj, 0, *outSize, reinterpret_cast<jbyte *>(buffer));
+        return buffer;
+    } else {
         return NULL;
     }
-
-    jstring javaPath = env->NewStringUTF(filePath);
-    if (javaPath == NULL) return NULL;
-
-    jbyteArray obj = reinterpret_cast<jbyteArray>(
-        env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_LoadFileMethodId, javaPath));
-    env->DeleteLocalRef(javaPath);
-
-    if (env->ExceptionCheck())
-    {
-        env->ExceptionClear();
-        if (obj != NULL) env->DeleteLocalRef(obj);
-        return NULL;
-    }
-    if (obj == NULL) return NULL;
-
-    const jsize length = env->GetArrayLength(obj);
-    if (length <= 0)
-    {
-        env->DeleteLocalRef(obj);
-        return NULL;
-    }
-
-    char* buffer = new (std::nothrow) char[length];
-    if (buffer == NULL)
-    {
-        env->DeleteLocalRef(obj);
-        return NULL;
-    }
-
-    env->GetByteArrayRegion(obj, 0, length, reinterpret_cast<jbyte*>(buffer));
-    env->DeleteLocalRef(obj);
-    if (env->ExceptionCheck())
-    {
-        env->ExceptionClear();
-        delete[] buffer;
-        return NULL;
-    }
-
-    *outSize = static_cast<unsigned int>(length);
-    return buffer;
-}
-
-
-Csm::csmString JniBridgeC::GetModelDirectory()
-{
-    JNIEnv* env = GetEnv();
-    jstring value = static_cast<jstring>(env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_GetModelDirectoryMethodId));
-    const char* chars = env->GetStringUTFChars(value, nullptr);
-    Csm::csmString result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    env->DeleteLocalRef(value);
-    return result;
-}
-
-Csm::csmString JniBridgeC::GetModelJsonFile()
-{
-    JNIEnv* env = GetEnv();
-    jstring value = static_cast<jstring>(env->CallStaticObjectMethod(g_JniBridgeJavaClass, g_GetModelJsonFileMethodId));
-    const char* chars = env->GetStringUTFChars(value, nullptr);
-    Csm::csmString result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    env->DeleteLocalRef(value);
-    return result;
-}
-
-JniBridgeC::FaceTrackingData JniBridgeC::GetFaceTrackingData()
-{
-    std::lock_guard<std::mutex> lock(g_faceTrackingMutex);
-    return g_faceTracking;
 }
 
 void JniBridgeC::MoveTaskToBack()
@@ -212,117 +83,212 @@ void JniBridgeC::MoveTaskToBack()
     JNIEnv *env = GetEnv();
 
     // アプリ終了
-    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_MoveTaskToBackMethodId, NULL);
+    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_MoveTaskToBackMethodId);
+}
+
+void JniBridgeC::OnLoadError()
+{
+    JNIEnv *env = GetEnv();
+
+    // モデルロードエラー
+    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_OnLoadErrorMethodId);
+}
+
+void JniBridgeC::OnLoadDone()
+{
+    JNIEnv *env = GetEnv();
+
+    // モデルロード完成
+    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_OnLoadDoneMethodId);
+}
+
+void JniBridgeC::OnLoadOneMotion(const char* motionGroup, signed int index, const char* motionName)
+{
+    JNIEnv *env = GetEnv();
+
+    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_OnLoadOneMotionMethodId, env->NewStringUTF(motionGroup), index, env->NewStringUTF(motionName));
+}
+
+void JniBridgeC::OnLoadOneExpression(const char *expressionName, int index) {
+    JNIEnv* env = GetEnv();
+    env->CallStaticVoidMethod(g_JniBridgeJavaClass, g_OnLoadOneExpressionMethodId, env->NewStringUTF(expressionName), index);
 }
 
 extern "C"
 {
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeDetachCurrentThread(JNIEnv *env, jclass type)
-    {
-        DetachCurrentThread();
-    }
-
-    JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnStart(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnStart(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->OnStart();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnPause(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnPause(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->OnPause();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnStop(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnStop(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->OnStop();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnDestroy(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnDestroy(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->OnDestroy();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnSurfaceCreated(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnSurfaceCreated(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->OnSurfaceCreate();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnSurfaceChanged(JNIEnv *env, jclass type, jint width, jint height)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnSurfaceChanged(JNIEnv *env, jclass type, jint width, jint height)
     {
         LAppDelegate::GetInstance()->OnSurfaceChanged(width, height);
     }
 
-    JNIEXPORT jboolean JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeIsModelLoaded(JNIEnv *env, jclass type)
-    {
-        LAppModel* model = LAppLive2DManager::GetInstance()->GetModel(0);
-        return (model != NULL && model->IsRenderable()) ? JNI_TRUE : JNI_FALSE;
-    }
-
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnDrawFrame(JNIEnv *env, jclass type)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnDrawFrame(JNIEnv *env, jclass type)
     {
         LAppDelegate::GetInstance()->Run();
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnTouchesBegan(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesBegan(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
-        LAppDelegate::GetInstance()->OnTouchBegan(pointX, pointY);
+        // LAppDelegate::GetInstance()->OnTouchBegan(pointX, pointY);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnTouchesEnded(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesEnded(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
-        LAppDelegate::GetInstance()->OnTouchEnded(pointX, pointY);
+        // LAppDelegate::GetInstance()->OnTouchEnded(pointX, pointY);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnTouchesMoved(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
+    Java_com_live2d_demo_JniBridgeJava_nativeOnTouchesMoved(JNIEnv *env, jclass type, jfloat pointX, jfloat pointY)
     {
-        LAppDelegate::GetInstance()->OnTouchMoved(pointX, pointY);
+        // LAppDelegate::GetInstance()->OnTouchMoved(pointX, pointY);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeSetFaceTrackingData(JNIEnv *env, jclass type, jboolean enabled,
-        jfloat angleX, jfloat angleY, jfloat angleZ, jfloat eyeLOpen, jfloat eyeROpen, jfloat mouthForm, jfloat mouthOpen, jfloat gazeX, jfloat gazeY)
-    {
-        std::lock_guard<std::mutex> lock(g_faceTrackingMutex);
-        g_faceTracking.enabled = enabled == JNI_TRUE;
-        g_faceTracking.angleX = angleX; g_faceTracking.angleY = angleY; g_faceTracking.angleZ = angleZ;
-        g_faceTracking.eyeLOpen = eyeLOpen; g_faceTracking.eyeROpen = eyeROpen; g_faceTracking.mouthForm = mouthForm; g_faceTracking.mouthOpen = mouthOpen;
-        g_faceTracking.gazeX = gazeX; g_faceTracking.gazeY = gazeY;
-        static unsigned int diagnosticFrame = 0;
-        if ((++diagnosticFrame % 30) == 1)
-        {
-            LAppPal::PrintLogLn("[FaceTracking JNI] enabled=%d angle=(%.2f,%.2f,%.2f) eyes=(%.2f,%.2f) mouth=(%.2f,%.2f) gaze=(%.2f,%.2f)",
-                g_faceTracking.enabled ? 1 : 0, angleX, angleY, angleZ,
-                eyeLOpen, eyeROpen, mouthForm, mouthOpen, gazeX, gazeY);
-        }
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectChangeToName(JNIEnv *env, jclass clazz,
+                                                         jstring modelName) {
+        auto modelNameStr = env->GetStringUTFChars(modelName, nullptr);
+        LAppDelegate::GetInstance()->ModelChangeToName(modelNameStr);
+        env->ReleaseStringUTFChars(modelName, modelNameStr);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativePlayMotion(JNIEnv *env, jclass type, jstring group, jint index)
-    {
-        const char* chars = env->GetStringUTFChars(group, nullptr);
-        LAppModel* model = LAppLive2DManager::GetInstance()->GetModel(0);
-        if (model != nullptr) model->StartMotion(chars, index, LAppDefine::PriorityForce);
-        env->ReleaseStringUTFChars(group, chars);
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectChangeTo(JNIEnv *env, jclass clazz,
+                                                             jstring modelPath,
+                                                             jstring modelJsonFileName) {
+        auto modelPathStr = env->GetStringUTFChars(modelPath, nullptr);
+        auto modelJsonFileNameStr = env->GetStringUTFChars(modelJsonFileName, nullptr);
+        LAppDelegate::GetInstance()->ModelChangeTo(modelPathStr, modelJsonFileNameStr);
+        env->ReleaseStringUTFChars(modelPath, modelPathStr);
+        env->ReleaseStringUTFChars(modelJsonFileName, modelJsonFileNameStr);
     }
 
     JNIEXPORT void JNICALL
-    Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeSetExpression(JNIEnv *env, jclass type, jstring expression)
-    {
-        const char* chars = env->GetStringUTFChars(expression, nullptr);
-        LAppModel* model = LAppLive2DManager::GetInstance()->GetModel(0);
-        if (model != nullptr) model->SetExpression(chars);
-        env->ReleaseStringUTFChars(expression, chars);
+    Java_com_live2d_demo_JniBridgeJava_nativeApplyMotion(JNIEnv *env, jclass clazz,
+                                                                 jstring motionGroup, jint index) {
+        auto motionGroupStr = env->GetStringUTFChars(motionGroup, nullptr);
+        LAppDelegate::GetInstance()->ApplyMotion(motionGroupStr, index);
+        env->ReleaseStringUTFChars(motionGroup, motionGroupStr);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeStopMotion(JNIEnv *env, jclass clazz) {
+        LAppDelegate::GetInstance()->StopMotion();
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeResetMotion(JNIEnv *env, jclass clazz) {
+        LAppDelegate::GetInstance()->ResetMotion();
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeApplyExpression(JNIEnv *env, jclass clazz, jstring expression_name){
+        auto expressionName = env->GetStringUTFChars(expression_name, nullptr);
+        LAppDelegate::GetInstance()->ApplyExpression(expressionName);
+        env->ReleaseStringUTFChars(expression_name, expressionName);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeStopExpressions(JNIEnv *env, jclass clazz) {
+        LAppDelegate::GetInstance()->StopExpression();
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectScale(JNIEnv *env, jclass clazz, jfloat scale) {
+        LAppDelegate::GetInstance()->ModelResize(scale);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectTransformX(JNIEnv *env, jclass clazz, jfloat transform) {
+        LAppDelegate::GetInstance()->ModelTranslateX(transform);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectTransformY(JNIEnv *env, jclass clazz, jfloat transform) {
+        LAppDelegate::GetInstance()->ModelTranslateY(transform);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeModelEulerParameters(JNIEnv *env, jclass clazz,
+                                                             jfloat pitch, jfloat yaw,
+                                                             jfloat roll) {
+        LAppDelegate::GetInstance()->ModelTranslateFace(yaw, pitch, roll);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeBreath(JNIEnv *env, jclass clazz, jboolean enabled) {
+        LAppDelegate::GetInstance()->ModelBreath(enabled == JNI_TRUE);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeAutoBlinkEyes(JNIEnv *env, jclass clazz, jboolean enabled) {
+        LAppDelegate::GetInstance()->ModelAutoBlinkEyes(enabled == JNI_TRUE);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectEyeLOpen(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelEyeLOpen(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectEyeROpen(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelEyeROpen(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectMouthForm(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelMouthForm(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectMouthOpenY(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelMouthOpenY(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectEyeBallX(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelEyeBallX(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectEyeBallY(JNIEnv *env, jclass clazz, jfloat value) {
+        LAppDelegate::GetInstance()->ModelEyeBallY(value);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeProjectManualEyeBall(JNIEnv *env, jclass clazz, jboolean enabled) {
+        LAppDelegate::GetInstance()->ModelManualEyeBall(enabled == JNI_TRUE);
     }
 }

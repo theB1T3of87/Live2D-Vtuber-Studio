@@ -56,17 +56,19 @@ void LAppPal::UpdateTime()
     s_lastFrame = s_currentFrame;
 }
 
-void LAppPal::PrintLogLn(const csmChar* format, ...)
+void LAppPal::PrintLog(const csmChar* format, ...)
 {
     va_list args;
+    csmChar buf[256];
     va_start(args, format);
     __android_log_vprint(ANDROID_LOG_DEBUG, "NativePrint", format, args);    // 標準出力でレンダリング
+    std::cerr << buf << std::endl;
     va_end(args);
 }
 
-void LAppPal::PrintMessageLn(const csmChar* message)
+void LAppPal::PrintMessage(const csmChar* message)
 {
-    PrintLogLn("%s", message);
+    PrintLog("%s", message);
 }
 
 double LAppPal::GetSystemTime()
