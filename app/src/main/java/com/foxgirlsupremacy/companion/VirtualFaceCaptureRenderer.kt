@@ -9,7 +9,8 @@ import android.util.Log
 import android.view.View
 import com.example.commondata.ARKitBlendShapes
 import com.example.commondata.HeadPoseData
-import com.live2d.demo.GLRenderer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
 import com.live2d.demo.JniBridgeJava
 import java.util.concurrent.atomic.AtomicBoolean
 
