@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -219,13 +220,15 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
         }
 
+        val initiallyTouchable = renderer !is Live2DRenderer
         params = WindowManager.LayoutParams(
             spriteWidthPx,
             spriteHeightPx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                or (if (initiallyTouchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -247,7 +250,17 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val entry = Live2DModels.resolve(this, settings.modelId)
             ?: return PlaceholderRenderer()
         return Live2DRenderer(this, entry.dir, entry.jsonFile) {
-            handler.post { hideLoading() }
+            handler.post { markOverlayReady() }
+        }
+    }
+
+    private fun markOverlayReady() {
+        hideLoading()
+        val currentView = overlayView ?: return
+        if ((params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            runCatching { windowManager.updateViewLayout(currentView, params) }
+                .onFailure { Log.e("OverlayService", "Could not enable model touch input", it) }
         }
     }
 
