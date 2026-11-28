@@ -121,7 +121,6 @@ class MainActivity : AppCompatActivity() {
                 ScreenRecordingService.ACTION_ERROR -> {
                     recordingPending = false
                     recording = false
-                    recordingPending = false
                     updateRecordingUi()
                     audioStatus.text = intent.getStringExtra(ScreenRecordingService.EXTRA_ERROR) ?: "Falha na gravação."
                 }
