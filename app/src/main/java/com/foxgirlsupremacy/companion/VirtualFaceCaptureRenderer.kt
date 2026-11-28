@@ -102,6 +102,8 @@ class VirtualFaceCaptureRenderer(
 
     fun recalibrateAdapter() = avatarAdapter.reset()
 
+    fun setSmoothingStrength(value: Float) = avatarAdapter.setSmoothingStrength(value)
+
     fun setFaceTrackingActive(active: Boolean) {
         faceTrackingActive = active
         postNative {
