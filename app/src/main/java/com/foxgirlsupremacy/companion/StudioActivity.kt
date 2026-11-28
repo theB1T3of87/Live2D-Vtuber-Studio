@@ -287,8 +287,7 @@ class StudioActivity : AppCompatActivity() {
         addParameter(parameterPanel, "Olhar X", -1f, 1f, gazeX) { gazeX = it }
         addParameter(parameterPanel, "Olhar Y", -1f, 1f, gazeY) { gazeY = it }
 
-        renderer.setTargetRenderFps(settings.studioRenderFps)
-        renderer.setTrackingSmoothing(settings.trackingSmoothing)
+        settings.applyStudioConfiguration(renderer)
 
         // One page-level scroll container keeps the header, preview, action
         // buttons and parameter controls reachable in landscape orientation.
