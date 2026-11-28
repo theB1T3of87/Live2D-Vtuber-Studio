@@ -26,6 +26,10 @@ set_target_properties(Live2DCubismCore PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${CORE_PATH}/include"
 )
 
+# Cubism Native Framework expects the rendering backend and its
+# compile definition before its CMakeLists adds Framework/src/Rendering.
+set(FRAMEWORK_SOURCE OpenGL)
+set(FRAMEWORK_DEFINITIOINS CSM_TARGET_ANDROID_ES2)
 add_subdirectory("${FRAMEWORK_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/Framework")
 target_compile_definitions(Framework PUBLIC CSM_TARGET_ANDROID_ES2)
 
