@@ -36,8 +36,8 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
     }
 
     GLuint textureId;
-    int width, height, channels;
-    unsigned int size;
+    int width = 0, height = 0, channels = 0;
+    unsigned int size = 0;
     unsigned char* png;
     unsigned char* address;
 
@@ -53,6 +53,15 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
                 &height,
                 &channels,
                 STBI_rgb_alpha);
+        if (!png || width <= 0 || height <= 0)
+        {
+            const char* reason = stbi_failure_reason();
+            LAppPal::PrintLog("[APP]PNG decode failed: %s (%s)", fileName.c_str(), reason ? reason : "unknown decoder error");
+            if (png) stbi_image_free(png);
+            LAppPal::ReleaseBytes(address);
+            return NULL;
+        }
+
         {
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
             unsigned int* fourBytes = reinterpret_cast<unsigned int*>(png);
@@ -92,6 +101,7 @@ LAppTextureManager::TextureInfo* LAppTextureManager::CreateTextureFromPngFile(st
     }
     else
     {
+        LAppPal::PrintLog("[APP]PNG file could not be read: %s", fileName.c_str());
         return NULL;
     }
 }
