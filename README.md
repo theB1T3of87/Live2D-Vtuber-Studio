@@ -11,7 +11,7 @@ Android app for rendering an imported Live2D Cubism model in a floating overlay,
 - Model import through Android's Storage Access Framework; imported model files are read from app-private storage.
 - The Studio screen previews the selected model and provides tracking start/stop, FPS, calibration status, recalibration and manual parameter controls.
 
-Camera frames are processed locally and are not saved or uploaded by the app. Tracking status hints in the overlay are temporary; detailed FPS and parameter monitoring live in Studio.
+Frames are processed on-device and are not uploaded. The pinned upstream tracker currently writes its first input frame to the app's private cache directory for debugging; Android may clear this cache. Tracking status hints in the overlay are temporary; detailed FPS and parameter monitoring live in Studio.
 
 ## Build requirements
 
