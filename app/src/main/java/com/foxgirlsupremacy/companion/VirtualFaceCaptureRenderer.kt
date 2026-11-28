@@ -173,7 +173,8 @@ class VirtualFaceCaptureRenderer(
         surface?.let { view ->
             runCatching {
                 view.queueEvent {
-                    runCatching { JniBridgeJava.nativeOnStop() }
+                    if (nativeStarted) runCatching { JniBridgeJava.nativeOnStop() }
+                    nativeStarted = false
                     runCatching { JniBridgeJava.nativeOnDestroy() }
                 }
                 view.onPause()
