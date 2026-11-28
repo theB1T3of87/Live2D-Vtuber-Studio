@@ -37,6 +37,7 @@ LAppModel::LAppModel()
     , _modelSetting(NULL)
     , _userTimeSeconds(0.0f)
     , _motionUpdated(false)
+    , _texturesReady(false)
     , _faceTrackingActive(false)
 {
     if (DebugLogEnable)
@@ -616,7 +617,7 @@ CubismMotionQueueEntryHandle LAppModel::StartRandomMotion(const csmChar* group, 
 
 Csm::csmBool LAppModel::IsRenderable() const
 {
-    return _model != NULL && _initialized &&
+    return _model != NULL && _initialized && _texturesReady &&
         GetRenderer<Rendering::CubismRenderer_OpenGLES2>() != NULL;
 }
 
@@ -716,6 +717,7 @@ void LAppModel::ReloadRenderer()
 
 void LAppModel::SetupTextures()
 {
+    _texturesReady = false;
     if (_modelSetting == NULL || _model == NULL) return;
     LAppTextureManager* textureManager = LAppDelegate::GetInstance()->GetTextureManager();
     Rendering::CubismRenderer_OpenGLES2* renderer = GetRenderer<Rendering::CubismRenderer_OpenGLES2>();
@@ -725,6 +727,8 @@ void LAppModel::SetupTextures()
         return;
     }
 
+    csmInt32 expectedTextures = 0;
+    csmInt32 loadedTextures = 0;
     for (csmInt32 modelTextureNumber = 0; modelTextureNumber < _modelSetting->GetTextureCount(); modelTextureNumber++)
     {
         // テクスチャ名が空文字だった場合はロード・バインド処理をスキップ
@@ -734,6 +738,7 @@ void LAppModel::SetupTextures()
         }
 
         //OpenGLのテクスチャユニットにテクスチャをロードする
+        expectedTextures++;
         csmString texturePath = _modelSetting->GetTextureFileName(modelTextureNumber);
         texturePath = _modelHomeDir + texturePath;
 
@@ -745,6 +750,14 @@ void LAppModel::SetupTextures()
         }
 
         renderer->BindTexture(modelTextureNumber, texture->id);
+        loadedTextures++;
+    }
+
+    _texturesReady = expectedTextures > 0 && loadedTextures == expectedTextures;
+    LAppPal::PrintLogLn("[Live2D] Texture binding: %d/%d", loadedTextures, expectedTextures);
+    if (!_texturesReady)
+    {
+        LAppPal::PrintLogLn("[Live2D] Model is not renderable: one or more referenced textures are unavailable.");
     }
 
 #ifdef PREMULTIPLIED_ALPHA_ENABLE
