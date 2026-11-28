@@ -158,8 +158,8 @@ class Live2DRenderer(
                 nativeStarted = true
                 NativeCubismBridge.nativeOnSurfaceCreated()
                 NativeCubismBridge.nativeOnSurfaceChanged(targetWidth, targetHeight)
-                onReady()
 
+                var modelReadyReported = false
                 var nextFrameNs = System.nanoTime()
                 var fpsWindowStartNs = nextFrameNs
                 var framesInWindow = 0
@@ -172,6 +172,11 @@ class Live2DRenderer(
                         resizePending = false
                     }
                     NativeCubismBridge.nativeOnDrawFrame()
+                    if (!modelReadyReported && NativeCubismBridge.nativeIsModelLoaded()) {
+                        modelReadyReported = true
+                        onReady()
+                        Log.i(RENDER_TAG, "Cubism model loaded; overlay can receive touch input")
+                    }
                     if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                         throw IllegalStateException("eglSwapBuffers failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
                     }
