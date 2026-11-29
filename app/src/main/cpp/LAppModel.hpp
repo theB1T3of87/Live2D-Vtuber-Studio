@@ -190,6 +190,9 @@ private:
     const Csm::CubismId* _idParamEyeROpen;
     const Csm::CubismId* _idParamMouthForm;
     const Csm::CubismId* _idParamMouthOpenY;
+    const Csm::CubismId* _idParamMouthSmile;
+    const Csm::CubismId* _idParamEyeLSmile;
+    const Csm::CubismId* _idParamEyeRSmile;
     Csm::csmInt32 _indexParamAngleX;
     Csm::csmInt32 _indexParamAngleY;
     Csm::csmInt32 _indexParamAngleZ;
@@ -200,6 +203,9 @@ private:
     Csm::csmInt32 _indexParamEyeBallY;
     Csm::csmInt32 _indexParamMouthForm;
     Csm::csmInt32 _indexParamMouthOpenY;
+    Csm::csmInt32 _indexParamMouthSmile;
+    Csm::csmInt32 _indexParamEyeLSmile;
+    Csm::csmInt32 _indexParamEyeRSmile;
     Csm::csmBool _motionUpdated; ///< モーション更新フラグ
     Csm::csmBool _texturesReady; ///< All model textures are uploaded and bound
     Csm::csmBool _faceTrackingActive; ///< Face tracking owns the head pose while enabled
