@@ -52,6 +52,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private var trackingStatusView: TextView? = null
     private val hideTrackingStatusRunnable = Runnable { updateTrackingStatus(null) }
     private var petModeActive = false
+    private var rendererReady = false
     private lateinit var params: WindowManager.LayoutParams
 
     private val handler = Handler(Looper.getMainLooper())
@@ -164,10 +165,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             )
             ACTION_PLAY_EXPR -> intent.getStringExtra(EXTRA_NAME)?.let { renderer.playExpression(it) }
             ACTION_RECALIBRATE_TRACKING -> recalibrateFaceTracking()
-            ACTION_MOVE_OVERLAY -> moveOverlayTo(
-                intent.getIntExtra(EXTRA_X, params.x),
-                intent.getIntExtra(EXTRA_Y, params.y),
-            )
         }
 
         return START_STICKY
@@ -221,7 +218,10 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun addOverlay(forcedX: Int? = null, forcedY: Int? = null) {
+        rendererReady = renderer !is VirtualFaceCaptureRenderer
         val view = renderer.createView(this)
+        // GLSurfaceView owns a separate Surface; apply opacity to the actual view.
+        view.alpha = settings.overlayOpacity
         renderer.setState(CharacterState.IDLE)
 
         val screen = screenSize()
@@ -232,6 +232,11 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             forcedX != null && forcedY != null -> {
                 startX = forcedX
                 startY = forcedY
+            }
+            settings.orientationPosition(screen.x > screen.y) != null -> {
+                val position = settings.orientationPosition(screen.x > screen.y)!!
+                startX = (position.first * (screen.x - spriteWidthPx).coerceAtLeast(0)).toInt()
+                startY = (position.second * (screen.y - spriteHeightPx).coerceAtLeast(0)).toInt()
             }
             settings.posX in 0..(screen.x - spriteWidthPx) && settings.posY >= 0 -> {
                 startX = settings.posX
@@ -244,7 +249,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
         }
 
-        val initiallyTouchable = renderer !is VirtualFaceCaptureRenderer && !settings.ghostTouchEnabled
+        val initiallyTouchable = renderer !is VirtualFaceCaptureRenderer
         params = WindowManager.LayoutParams(
             spriteWidthPx,
             spriteHeightPx,
@@ -252,13 +257,13 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-                or (if (initiallyTouchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+                or (if (initiallyTouchable && !settings.ghostTouchMode) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = startX
             y = startY
-            alpha = 1f
+            alpha = 1.0f
         }
 
         controller.screenWidth = screen.x
@@ -292,18 +297,13 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun markOverlayReady() {
+        rendererReady = true
         hideLoading()
         val currentView = overlayView ?: return
-        val shouldBeUntouchable = settings.ghostTouchEnabled
-        val isUntouchable = (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
-        if (shouldBeUntouchable != isUntouchable) {
-            params.flags = if (shouldBeUntouchable) {
-                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            } else {
-                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            }
+        if (!settings.ghostTouchMode && (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             runCatching { windowManager.updateViewLayout(currentView, params) }
-                .onFailure { Log.e("OverlayService", "Could not apply overlay touch mode", it) }
+                .onFailure { Log.e("OverlayService", "Could not enable model touch input", it) }
         }
     }
 
@@ -414,38 +414,25 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
     private fun applyGhostTouchMode() {
         val view = overlayView ?: return
-        val shouldBeUntouchable = settings.ghostTouchEnabled
-        val isUntouchable = (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
-        if (shouldBeUntouchable != isUntouchable) {
-            params.flags = if (shouldBeUntouchable) {
-                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            } else {
-                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            }
-            runCatching { windowManager.updateViewLayout(view, params) }
-                .onFailure { Log.e("OverlayService", "Could not change ghost touch mode", it) }
+        if (!::params.isInitialized) return
+        val shouldPassThrough = settings.ghostTouchMode
+        // Keep the window opaque; apply model opacity to the SurfaceView itself.
+        params.alpha = 1.0f
+        view.alpha = settings.overlayOpacity
+        if (shouldPassThrough) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else if (rendererReady) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
-    }
-
-    private fun moveOverlayTo(x: Int, y: Int) {
-        if (!::params.isInitialized || overlayView == null) {
-            settings.savePosition(x, y)
-            return
-        }
-        val screen = screenSize()
-        val maxX = (screen.x - params.width).coerceAtLeast(0)
-        val maxY = (screen.y - params.height).coerceAtLeast(0)
-        params.x = x.coerceIn(0, maxX)
-        params.y = y.coerceIn(0, maxY)
-        windowManager.updateViewLayout(overlayView, params)
-        settings.savePosition(params.x, params.y)
-        controller.placeAt(params.x, params.y)
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.e("OverlayService", "Could not update ghost touch mode", it) }
     }
 
     private fun applySettings() {
         renderer.setScale(settings.scale)
         renderer.setAnimationsEnabled(settings.animationsEnabled)
         controller.wanderEnabled = settings.wanderEnabled
+        applyGhostTouchMode()
         overlayView?.let { windowManager.updateViewLayout(it, params) }
     }
 
@@ -467,6 +454,13 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             Settings.KEY_WANDER -> controller.wanderEnabled = settings.wanderEnabled
             Settings.KEY_FACE_TRACKING -> { startForegroundNotification(); updateFaceTracking() }
             Settings.KEY_GHOST_TOUCH -> applyGhostTouchMode()
+            Settings.KEY_OVERLAY_OPACITY -> {
+                if (::params.isInitialized) {
+                    params.alpha = 1.0f
+                    overlayView?.alpha = settings.overlayOpacity
+                    overlayView?.let { windowManager.updateViewLayout(it, params) }
+                }
+            }
             Settings.KEY_MODEL -> rebuildOverlay()
             Settings.KEY_MENU_COLOR -> radialMenuView?.let { dismissRadialMenu(); showRadialMenu() }
         }
@@ -696,6 +690,12 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                     }
                     if (dragging) {
                         settings.savePosition(params.x, params.y)
+                        val screen = screenSize()
+                        settings.saveOrientationPosition(
+                            screen.x > screen.y,
+                            params.x.toFloat() / (screen.x - params.width).coerceAtLeast(1),
+                            params.y.toFloat() / (screen.y - params.height).coerceAtLeast(1),
+                        )
                         controller.placeAt(params.x, params.y)
                     } else if (!longPressed && settings.reactionsEnabled) {
 
@@ -777,8 +777,11 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
         val maxX = (newScreen.x - params.width).coerceAtLeast(0)
         val maxY = (newScreen.y - params.height).coerceAtLeast(0)
-        params.x = (normalizedX * newScreen.x).toInt().coerceIn(0, maxX)
-        params.y = (normalizedY * newScreen.y).toInt().coerceIn(0, maxY)
+        val savedPosition = settings.orientationPosition(newScreen.x > newScreen.y)
+        params.x = if (savedPosition != null) (savedPosition.first * maxX).toInt()
+            else (normalizedX * newScreen.x).toInt().coerceIn(0, maxX)
+        params.y = if (savedPosition != null) (savedPosition.second * maxY).toInt()
+            else (normalizedY * newScreen.y).toInt().coerceIn(0, maxY)
 
         runCatching { windowManager.updateViewLayout(view, params) }
             .onFailure { Log.e("OverlayService", "Could not adapt overlay to display rotation", it) }
@@ -814,9 +817,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     companion object {
         const val ACTION_STOPPED = "com.foxgirlsupremacy.companion.action.OVERLAY_STOPPED"
         private const val ACTION_RECALIBRATE_TRACKING = "com.foxgirlsupremacy.companion.action.RECALIBRATE_TRACKING"
-        private const val ACTION_MOVE_OVERLAY = "com.foxgirlsupremacy.companion.action.MOVE_OVERLAY"
-        private const val EXTRA_X = "overlay_x"
-        private const val EXTRA_Y = "overlay_y"
         @Volatile var isRunning: Boolean = false
             private set
 
@@ -849,14 +849,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
         fun stop(context: Context) {
             context.stopService(Intent(context, OverlayService::class.java))
-        }
-
-        fun moveOverlay(context: Context, x: Int, y: Int) {
-            val intent = Intent(context, OverlayService::class.java)
-                .setAction(ACTION_MOVE_OVERLAY)
-                .putExtra(EXTRA_X, x)
-                .putExtra(EXTRA_Y, y)
-            if (isRunning) context.startService(intent) else Settings(context).savePosition(x, y)
         }
 
         fun recalibrate(context: Context): Boolean {

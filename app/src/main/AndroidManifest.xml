@@ -23,6 +23,10 @@
         android:theme="@style/Theme.VTuber">
 
         <activity
+            android:name=".PositionEditorActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".StudioActivity"
             android:exported="false" />
 

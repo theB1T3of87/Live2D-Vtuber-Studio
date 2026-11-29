@@ -39,11 +39,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var reactionsSwitch: MaterialSwitch
     private lateinit var wanderSwitch: MaterialSwitch
     private lateinit var faceTrackingSwitch: MaterialSwitch
-    private lateinit var ghostTouchSwitch: MaterialSwitch
-    private lateinit var positionXSlider: Slider
-    private lateinit var positionYSlider: Slider
-    private lateinit var positionXValue: TextView
-    private lateinit var positionYValue: TextView
+    private lateinit var opacitySlider: Slider
+    private lateinit var opacityValue: TextView
     private lateinit var modelGroup: ChipGroup
     private lateinit var menuColorGroup: ChipGroup
     private lateinit var animContainer: LinearLayout
@@ -132,11 +129,6 @@ class MainActivity : AppCompatActivity() {
         reactionsSwitch = findViewById(R.id.switch_reactions)
         wanderSwitch = findViewById(R.id.switch_wander)
         faceTrackingSwitch = findViewById(R.id.switch_face_tracking)
-        ghostTouchSwitch = findViewById(R.id.switch_ghost_touch)
-        positionXSlider = findViewById(R.id.slider_position_x)
-        positionYSlider = findViewById(R.id.slider_position_y)
-        positionXValue = findViewById(R.id.text_position_x)
-        positionYValue = findViewById(R.id.text_position_y)
         modelGroup = findViewById(R.id.model_group)
         menuColorGroup = findViewById(R.id.menu_color_group)
         findViewById<MaterialButton>(R.id.button_import).setOnClickListener {
@@ -158,6 +150,8 @@ class MainActivity : AppCompatActivity() {
         sizeValue = findViewById(R.id.text_size_value)
         minimumFpsSlider = findViewById(R.id.slider_minimum_tracking_fps)
         minimumFpsValue = findViewById(R.id.text_minimum_tracking_fps)
+        opacitySlider = findViewById(R.id.slider_overlay_opacity)
+        opacityValue = findViewById(R.id.text_overlay_opacity)
         permissionsText = findViewById(R.id.text_permissions)
         grantButton = findViewById(R.id.button_grant)
         recordButton = findViewById(R.id.button_record)
@@ -165,6 +159,14 @@ class MainActivity : AppCompatActivity() {
         audioChoices = findViewById(R.id.audio_choices)
         bindAudioChoices()
         recordButton.setOnClickListener { toggleScreenRecording() }
+        val ghostTouchSwitch = findViewById<MaterialSwitch>(R.id.switch_ghost_touch)
+        ghostTouchSwitch.isChecked = settings.ghostTouchMode
+        ghostTouchSwitch.setOnCheckedChangeListener { _, checked ->
+            settings.ghostTouchMode = checked
+        }
+        findViewById<MaterialButton>(R.id.button_edit_position).setOnClickListener {
+            startActivity(Intent(this, PositionEditorActivity::class.java))
+        }
         val filter = IntentFilter().apply {
             addAction(ScreenRecordingService.ACTION_ERROR)
             addAction(ScreenRecordingService.ACTION_SAVED)
@@ -218,11 +220,6 @@ class MainActivity : AppCompatActivity() {
         syncFromPermissions()
         recording = ScreenRecordingService.isRecording
         updateRecordingUi()
-        if (::positionXSlider.isInitialized) {
-            positionXSlider.value = currentPositionPercent(true)
-            positionYSlider.value = currentPositionPercent(false)
-            updatePositionLabels()
-        }
 
         if (settings.companionEnabled && permissionsGranted()) {
             OverlayService.start(this)
@@ -235,10 +232,8 @@ class MainActivity : AppCompatActivity() {
         reactionsSwitch.isChecked = settings.reactionsEnabled
         wanderSwitch.isChecked = settings.wanderEnabled
         faceTrackingSwitch.isChecked = settings.faceTrackingEnabled
-        ghostTouchSwitch.isChecked = settings.ghostTouchEnabled
-        positionXSlider.value = currentPositionPercent(true)
-        positionYSlider.value = currentPositionPercent(false)
-        updatePositionLabels()
+        opacitySlider.value = (settings.overlayOpacity * 100f).coerceIn(10f, 100f)
+        updateOpacityLabel(opacitySlider.value.toInt())
         minimumFpsSlider.value = settings.minimumTrackingFps.toFloat()
         updateMinimumFpsLabel(settings.minimumTrackingFps)
         sizeSlider.value = settings.scale.coerceIn(0.5f, 5.0f)
@@ -264,20 +259,9 @@ class MainActivity : AppCompatActivity() {
             settings.wanderEnabled = checked
         }
 
-        ghostTouchSwitch.setOnCheckedChangeListener { _, checked ->
-            settings.ghostTouchEnabled = checked
-        }
-
-        positionXSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) moveOverlayToPercent(value, currentPositionPercent(false))
-        }
-        positionYSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) moveOverlayToPercent(currentPositionPercent(true), value)
-        }
-        findViewById<MaterialButton>(R.id.button_position_reset).setOnClickListener {
-            moveOverlayToPercent(50f, 85f)
-            positionXSlider.value = 50f
-            positionYSlider.value = 85f
+        opacitySlider.addOnChangeListener { _, value, _ ->
+            settings.overlayOpacity = value / 100f
+            updateOpacityLabel(value.toInt())
         }
 
         faceTrackingSwitch.setOnCheckedChangeListener { _, checked ->
@@ -378,47 +362,8 @@ class MainActivity : AppCompatActivity() {
         else -> R.style.Theme_VTuber
     }
 
-    private fun overlayScreenSize(): android.graphics.Point {
-        val point = android.graphics.Point()
-        @Suppress("DEPRECATION")
-        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
-            .defaultDisplay.getRealSize(point)
-        return point
-    }
-
-    private fun maxOverlayPosition(): android.graphics.Point {
-        val screen = overlayScreenSize()
-        val density = resources.displayMetrics.density
-        val width = (96f * density * settings.scale).toInt()
-        val height = (width * 1.6f).toInt()
-        return android.graphics.Point(
-            (screen.x - width).coerceAtLeast(0),
-            (screen.y - height).coerceAtLeast(0),
-        )
-    }
-
-    private fun currentPositionPercent(horizontal: Boolean): Float {
-        val max = maxOverlayPosition()
-        val limit = if (horizontal) max.x else max.y
-        val saved = if (horizontal) settings.posX else settings.posY
-        if (saved < 0 || limit <= 0) return if (horizontal) 50f else 85f
-        return (saved * 100f / limit).coerceIn(0f, 100f)
-    }
-
-    private fun moveOverlayToPercent(xPercent: Float, yPercent: Float) {
-        val max = maxOverlayPosition()
-        val x = (max.x * xPercent.coerceIn(0f, 100f) / 100f).toInt()
-        val y = (max.y * yPercent.coerceIn(0f, 100f) / 100f).toInt()
-        OverlayService.moveOverlay(this, x, y)
-        updatePositionLabels(xPercent, yPercent)
-    }
-
-    private fun updatePositionLabels(
-        xPercent: Float = positionXSlider.value,
-        yPercent: Float = positionYSlider.value,
-    ) {
-        positionXValue.text = "${xPercent.toInt()}%"
-        positionYValue.text = "${yPercent.toInt()}%"
+    private fun updateOpacityLabel(value: Int) {
+        opacityValue.text = "Opacidade do modelo: $value%"
     }
 
     private fun updateSizeLabel(scale: Float) {
