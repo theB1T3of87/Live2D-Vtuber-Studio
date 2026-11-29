@@ -101,9 +101,17 @@ class VirtualFaceCaptureController(
                     tracker.release()
                     initialized.set(false)
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
+                // JNI/native library initialization can throw LinkageError or
+                // another Error, not only Exception. Keep tracker startup from
+                // terminating the Android process when that happens.
                 Log.e(TAG, "VirtualFaceCapture startup failed", error)
-                main.post { onStatus("Erro no VirtualFaceCapture: ${error.javaClass.simpleName}") }
+                initialized.set(false)
+                main.post {
+                    if (!stopped.get()) {
+                        onStatus("Falha ao iniciar o rastreamento: ${error.javaClass.simpleName}")
+                    }
+                }
             }
         }
     }
