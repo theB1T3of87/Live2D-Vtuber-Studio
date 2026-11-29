@@ -416,9 +416,10 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val view = overlayView ?: return
         if (!::params.isInitialized) return
         val shouldPassThrough = settings.ghostTouchMode
-        // Keep the window opaque; apply model opacity to the SurfaceView itself.
+        // Ghost-touch changes input routing only. Never reapply model opacity here:
+        // opacity is controlled exclusively by KEY_OVERLAY_OPACITY.
         params.alpha = 1.0f
-        (renderer as? VirtualFaceCaptureRenderer)?.setOverlayOpacity(settings.overlayOpacity)
+        view.alpha = 1.0f
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
