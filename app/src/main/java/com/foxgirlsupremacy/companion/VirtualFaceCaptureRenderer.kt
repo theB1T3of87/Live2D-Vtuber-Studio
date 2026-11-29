@@ -115,6 +115,11 @@ class VirtualFaceCaptureRenderer(
         }
     }
 
+    fun setOverlayOpacity(opacity: Float) {
+        val safeOpacity = opacity.coerceIn(0f, 1f)
+        postNative { JniBridgeJava.nativeSetModelOpacity(safeOpacity) }
+    }
+
     fun onFaceCaptureFrame(blendShapes: ARKitBlendShapes, headPose: HeadPoseData) {
         if (!disposed.get()) avatarAdapter.onFrame(blendShapes, headPose)
     }
