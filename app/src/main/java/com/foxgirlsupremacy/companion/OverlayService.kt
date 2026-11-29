@@ -229,6 +229,11 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                 startX = forcedX
                 startY = forcedY
             }
+            settings.orientationPosition(screen.x > screen.y) != null -> {
+                val position = settings.orientationPosition(screen.x > screen.y)!!
+                startX = (position.first * (screen.x - spriteWidthPx).coerceAtLeast(0)).toInt()
+                startY = (position.second * (screen.y - spriteHeightPx).coerceAtLeast(0)).toInt()
+            }
             settings.posX in 0..(screen.x - spriteWidthPx) && settings.posY >= 0 -> {
                 startX = settings.posX
                 startY = settings.posY
@@ -248,7 +253,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-                or (if (initiallyTouchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+                or (if (initiallyTouchable && !settings.ghostTouchMode) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -289,7 +294,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun markOverlayReady() {
         hideLoading()
         val currentView = overlayView ?: return
-        if ((params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
+        if (!settings.ghostTouchMode && (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             runCatching { windowManager.updateViewLayout(currentView, params) }
                 .onFailure { Log.e("OverlayService", "Could not enable model touch input", it) }
@@ -405,8 +410,25 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         renderer.setScale(settings.scale)
         renderer.setAnimationsEnabled(settings.animationsEnabled)
         controller.wanderEnabled = settings.wanderEnabled
+        applyGhostTouchMode()
         overlayView?.let { windowManager.updateViewLayout(it, params) }
     }
+
+    private fun applyGhostTouchMode() {
+        val view = overlayView ?: return
+        if (!::params.isInitialized) return
+        val shouldPassThrough = settings.ghostTouchMode
+        if (shouldPassThrough) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else if (renderer !is VirtualFaceCaptureRenderer || isRendererReady()) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.e("OverlayService", "Could not update ghost touch mode", it) }
+    }
+
+    private fun isRendererReady(): Boolean =
+        (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
         when (key) {
@@ -425,6 +447,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
             Settings.KEY_WANDER -> controller.wanderEnabled = settings.wanderEnabled
             Settings.KEY_FACE_TRACKING -> { startForegroundNotification(); updateFaceTracking() }
+            Settings.KEY_GHOST_TOUCH -> applyGhostTouchMode()
             Settings.KEY_MODEL -> rebuildOverlay()
             Settings.KEY_MENU_COLOR -> radialMenuView?.let { dismissRadialMenu(); showRadialMenu() }
         }
@@ -654,6 +677,12 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
                     }
                     if (dragging) {
                         settings.savePosition(params.x, params.y)
+                        val screen = screenSize()
+                        settings.saveOrientationPosition(
+                            screen.x > screen.y,
+                            params.x.toFloat() / (screen.x - params.width).coerceAtLeast(1),
+                            params.y.toFloat() / (screen.y - params.height).coerceAtLeast(1),
+                        )
                         controller.placeAt(params.x, params.y)
                     } else if (!longPressed && settings.reactionsEnabled) {
 
@@ -735,8 +764,11 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
         val maxX = (newScreen.x - params.width).coerceAtLeast(0)
         val maxY = (newScreen.y - params.height).coerceAtLeast(0)
-        params.x = (normalizedX * newScreen.x).toInt().coerceIn(0, maxX)
-        params.y = (normalizedY * newScreen.y).toInt().coerceIn(0, maxY)
+        val savedPosition = settings.orientationPosition(newScreen.x > newScreen.y)
+        params.x = if (savedPosition != null) (savedPosition.first * maxX).toInt()
+            else (normalizedX * newScreen.x).toInt().coerceIn(0, maxX)
+        params.y = if (savedPosition != null) (savedPosition.second * maxY).toInt()
+            else (normalizedY * newScreen.y).toInt().coerceIn(0, maxY)
 
         runCatching { windowManager.updateViewLayout(view, params) }
             .onFailure { Log.e("OverlayService", "Could not adapt overlay to display rotation", it) }
