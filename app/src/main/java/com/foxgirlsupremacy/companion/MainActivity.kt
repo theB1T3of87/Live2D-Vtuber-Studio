@@ -155,6 +155,14 @@ class MainActivity : AppCompatActivity() {
         audioChoices = findViewById(R.id.audio_choices)
         bindAudioChoices()
         recordButton.setOnClickListener { toggleScreenRecording() }
+        val ghostTouchSwitch = findViewById<MaterialSwitch>(R.id.switch_ghost_touch)
+        ghostTouchSwitch.isChecked = settings.ghostTouchMode
+        ghostTouchSwitch.setOnCheckedChangeListener { _, checked ->
+            settings.ghostTouchMode = checked
+        }
+        findViewById<MaterialButton>(R.id.button_edit_position).setOnClickListener {
+            startActivity(Intent(this, PositionEditorActivity::class.java))
+        }
         val filter = IntentFilter().apply {
             addAction(ScreenRecordingService.ACTION_ERROR)
             addAction(ScreenRecordingService.ACTION_SAVED)
