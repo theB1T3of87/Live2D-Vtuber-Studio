@@ -421,6 +421,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val view = overlayView ?: return
         if (!::params.isInitialized) return
         val shouldPassThrough = settings.ghostTouchMode
+        // Touch passthrough changes input routing only; keep the overlay fully opaque
+        // at the window level so Android never applies an unintended window alpha.
+        params.alpha = 1.0f
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
