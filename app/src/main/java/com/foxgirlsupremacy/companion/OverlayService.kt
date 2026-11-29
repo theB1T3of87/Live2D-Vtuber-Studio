@@ -24,8 +24,6 @@ import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.SurfaceView
-import android.view.SurfaceControl
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
@@ -222,8 +220,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun addOverlay(forcedX: Int? = null, forcedY: Int? = null) {
         rendererReady = renderer !is VirtualFaceCaptureRenderer
         val view = renderer.createView(this)
-        // GLSurfaceView is a separate Surface layer; its opacity is applied after attachment.
-        view.alpha = 1.0f
+        // GLSurfaceView owns a separate Surface; WindowManager.LayoutParams.alpha
+        // does not reliably composite that surface. Apply opacity to the actual view.
+        view.alpha = settings.overlayOpacity
         renderer.setState(CharacterState.IDLE)
 
         val screen = screenSize()
@@ -275,7 +274,6 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         view.setOnTouchListener(DragTouchListener())
         windowManager.addView(view, params)
         overlayView = view
-        view.post { applySurfaceOpacity(view) }
         showLoading()
     }
 
@@ -423,30 +421,13 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         overlayView?.let { windowManager.updateViewLayout(it, params) }
     }
 
-    private fun applySurfaceOpacity(view: View) {
-        val opacity = settings.overlayOpacity.coerceIn(0.1f, 1.0f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && view is SurfaceView) {
-            val control = view.surfaceControl
-            if (control.isValid) {
-                runCatching {
-                    SurfaceControl.Transaction().setAlpha(control, opacity).apply()
-                }.onFailure {
-                    Log.e("OverlayService", "Could not apply Live2D surface opacity", it)
-                    view.alpha = opacity
-                }
-                return
-            }
-        }
-        view.alpha = opacity
-    }
-
     private fun applyGhostTouchMode() {
         val view = overlayView ?: return
         if (!::params.isInitialized) return
         val shouldPassThrough = settings.ghostTouchMode
-        // Keep the window opaque; apply opacity to the actual SurfaceControl layer.
+        // Keep the window opaque; the renderer surface itself receives the opacity.
         params.alpha = 1.0f
-        applySurfaceOpacity(view)
+        view.alpha = settings.overlayOpacity
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
@@ -478,7 +459,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             Settings.KEY_OVERLAY_OPACITY -> {
                 if (::params.isInitialized) {
                     params.alpha = 1.0f
-                    overlayView?.let(::applySurfaceOpacity)
+                    overlayView?.alpha = settings.overlayOpacity
                     overlayView?.let { windowManager.updateViewLayout(it, params) }
                 }
             }
