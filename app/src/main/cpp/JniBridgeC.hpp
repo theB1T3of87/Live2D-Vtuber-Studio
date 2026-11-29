@@ -39,5 +39,7 @@ public:
         float gazeX, gazeY;
     };
     static FaceTrackingData GetFaceTrackingData();
+    static void SetModelOpacity(float opacity);
+    static float GetModelOpacity();
 
 };

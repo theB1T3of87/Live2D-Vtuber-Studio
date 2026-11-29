@@ -628,6 +628,11 @@ void LAppModel::DoDraw()
         return;
     }
 
+    // Apply the user's overlay opacity to every drawable at the renderer level.
+    // The shader patch below bypasses per-drawable alpha so 100% really means opaque
+    // artwork while transparent pixels in the source textures remain transparent.
+    GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->SetModelColor(
+        1.0f, 1.0f, 1.0f, JniBridgeC::GetModelOpacity());
     GetRenderer<Rendering::CubismRenderer_OpenGLES2>()->DrawModel();
 }
 

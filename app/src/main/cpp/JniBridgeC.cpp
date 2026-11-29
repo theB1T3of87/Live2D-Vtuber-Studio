@@ -27,6 +27,7 @@ static jmethodID g_GetModelDirectoryMethodId;
 static jmethodID g_GetModelJsonFileMethodId;
 static JniBridgeC::FaceTrackingData g_faceTracking = {false, 0, 0, 0, 1, 1, 0, 0, 0, 0};
 static std::mutex g_faceTrackingMutex;
+static float g_modelOpacity = 1.0f;
 
 static thread_local bool g_attachedByGetEnv = false;
 
@@ -201,6 +202,16 @@ Csm::csmString JniBridgeC::GetModelJsonFile()
     return result;
 }
 
+void JniBridgeC::SetModelOpacity(float opacity)
+{
+    g_modelOpacity = (std::max)(0.0f, (std::min)(1.0f, opacity));
+}
+
+float JniBridgeC::GetModelOpacity()
+{
+    return g_modelOpacity;
+}
+
 JniBridgeC::FaceTrackingData JniBridgeC::GetFaceTrackingData()
 {
     std::lock_guard<std::mutex> lock(g_faceTrackingMutex);
@@ -257,6 +268,12 @@ extern "C"
     Java_com_foxgirlsupremacy_companion_NativeCubismBridge_nativeOnSurfaceChanged(JNIEnv *env, jclass type, jint width, jint height)
     {
         LAppDelegate::GetInstance()->OnSurfaceChanged(width, height);
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_live2d_demo_JniBridgeJava_nativeSetModelOpacity(JNIEnv* env, jclass type, jfloat opacity)
+    {
+        JniBridgeC::SetModelOpacity(opacity);
     }
 
     JNIEXPORT jboolean JNICALL
