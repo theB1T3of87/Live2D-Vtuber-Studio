@@ -331,6 +331,27 @@
                     android:text="@string/recording_permission_hint"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:alpha="0.75" />
+                <TextView
+                    android:id="@+id/text_overlay_opacity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Opacidade do modelo: 100%"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_overlay_opacity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:stepSize="1"
+                    android:value="100"
+                    android:valueFrom="10"
+                    android:valueTo="100" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Ajuste a transparência do overlay independentemente do toque fantasma."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:alpha="0.7" />
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switch_ghost_touch"
                     android:layout_width="match_parent"
