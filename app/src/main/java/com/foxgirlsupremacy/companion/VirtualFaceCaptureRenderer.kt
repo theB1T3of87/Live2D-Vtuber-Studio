@@ -64,6 +64,12 @@ class VirtualFaceCaptureRenderer(
             setEGLContextClientVersion(2)
             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
             holder.setFormat(PixelFormat.TRANSLUCENT)
+            // Keep the SurfaceView fully opaque as a view layer. Transparency
+            // belongs to the GL pixels (clear alpha + Cubism texture alpha),
+            // not to the Android view alpha; input/ghost-touch flags must not
+            // dim the avatar surface.
+            alpha = 1f
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setZOrderOnTop(true)
             setRenderer(object : GLSurfaceView.Renderer {
                 override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {

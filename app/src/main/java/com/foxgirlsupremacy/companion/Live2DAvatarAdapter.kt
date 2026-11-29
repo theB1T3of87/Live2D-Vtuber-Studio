@@ -184,14 +184,22 @@ class Live2DAvatarAdapter(
 
         // Positive smile drives the mouth-form parameter; frown remains
         // negative. Jaw opening stays on its own independent parameter.
-        val smileMouth = (
+        val mouthSmileSignal = (
             (blendShapes.mouthSmileLeft + blendShapes.mouthSmileRight) * 0.5f
         ).coerceIn(0f, 1f)
+        // A closed-lip smile can have a weak mouthSmile signal even while the
+        // cheeks lift and the eyes narrow. Use cheek lift as a secondary cue so
+        // the mouth-form parameter still changes without requiring jaw opening.
+        val cheekSmileSignal = (
+            (blendShapes.cheekSquintLeft + blendShapes.cheekSquintRight) * 0.5f
+        ).coerceIn(0f, 1f) * 0.65f
+        val smileMouth = max(mouthSmileSignal, cheekSmileSignal)
         val frownMouth = (
             (blendShapes.mouthFrownLeft + blendShapes.mouthFrownRight) * 0.5f
         ).coerceIn(0f, 1f)
-        // Native Cubism bridge expects MouthForm in [0, 2], with 1 as neutral.
-        // Its build-time patch forwards the positive half to dedicated smile IDs.
+        // The upstream Cubism bridge subtracts 1 from this [0, 2] value;
+        // therefore 1 is neutral, >1 is a smile and <1 is a frown.
+        // This channel is independent from jawOpen, including closed-mouth smiles.
         val mouthFormTarget = (1f + smileMouth - frownMouth).coerceIn(0f, 2f)
 
         // Small pose fluctuations around the neutral position are camera
