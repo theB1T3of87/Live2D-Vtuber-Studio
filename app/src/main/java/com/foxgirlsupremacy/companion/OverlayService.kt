@@ -220,8 +220,8 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun addOverlay(forcedX: Int? = null, forcedY: Int? = null) {
         rendererReady = renderer !is VirtualFaceCaptureRenderer
         val view = renderer.createView(this)
-        // GLSurfaceView owns a separate Surface; apply opacity to the actual view.
-        view.alpha = settings.overlayOpacity
+        (renderer as? VirtualFaceCaptureRenderer)?.setOverlayOpacity(settings.overlayOpacity)
+        view.alpha = 1f
         renderer.setState(CharacterState.IDLE)
 
         val screen = screenSize()
@@ -418,7 +418,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val shouldPassThrough = settings.ghostTouchMode
         // Keep the window opaque; apply model opacity to the SurfaceView itself.
         params.alpha = 1.0f
-        view.alpha = settings.overlayOpacity
+        (renderer as? VirtualFaceCaptureRenderer)?.setOverlayOpacity(settings.overlayOpacity)
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
@@ -457,7 +457,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             Settings.KEY_OVERLAY_OPACITY -> {
                 if (::params.isInitialized) {
                     params.alpha = 1.0f
-                    overlayView?.alpha = settings.overlayOpacity
+                    (renderer as? VirtualFaceCaptureRenderer)?.setOverlayOpacity(settings.overlayOpacity)
                     overlayView?.let { windowManager.updateViewLayout(it, params) }
                 }
             }
