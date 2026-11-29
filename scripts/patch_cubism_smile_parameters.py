@@ -34,7 +34,7 @@ bridge_patch = "    public static native void nativeSetModelOpacity(float opacit
 if bridge_patch not in bridge_text:
     if bridge_marker not in bridge_text:
         raise SystemExit("Could not find the expected Java Cubism bridge marker; refusing to patch an unknown source revision.")
-    bridge_text = bridge_text.replace(bridge_marker, bridge_marker + "\\n\\n" + bridge_patch, 1)
+    bridge_text = bridge_text.replace(bridge_marker, bridge_marker + chr(10) + chr(10) + bridge_patch, 1)
     bridge.write_text(bridge_text, encoding="utf-8")
 
 # Ignore per-drawable opacity when calculating the base alpha so 100% means
