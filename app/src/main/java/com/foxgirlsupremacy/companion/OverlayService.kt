@@ -164,6 +164,10 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             )
             ACTION_PLAY_EXPR -> intent.getStringExtra(EXTRA_NAME)?.let { renderer.playExpression(it) }
             ACTION_RECALIBRATE_TRACKING -> recalibrateFaceTracking()
+            ACTION_MOVE_OVERLAY -> moveOverlayTo(
+                intent.getIntExtra(EXTRA_X, params.x),
+                intent.getIntExtra(EXTRA_Y, params.y),
+            )
         }
 
         return START_STICKY
@@ -240,7 +244,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
         }
 
-        val initiallyTouchable = renderer !is VirtualFaceCaptureRenderer
+        val initiallyTouchable = renderer !is VirtualFaceCaptureRenderer && !settings.ghostTouchEnabled
         params = WindowManager.LayoutParams(
             spriteWidthPx,
             spriteHeightPx,
@@ -254,6 +258,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             gravity = Gravity.TOP or Gravity.START
             x = startX
             y = startY
+            alpha = 1f
         }
 
         controller.screenWidth = screen.x
@@ -289,10 +294,16 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun markOverlayReady() {
         hideLoading()
         val currentView = overlayView ?: return
-        if ((params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        val shouldBeUntouchable = settings.ghostTouchEnabled
+        val isUntouchable = (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
+        if (shouldBeUntouchable != isUntouchable) {
+            params.flags = if (shouldBeUntouchable) {
+                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
             runCatching { windowManager.updateViewLayout(currentView, params) }
-                .onFailure { Log.e("OverlayService", "Could not enable model touch input", it) }
+                .onFailure { Log.e("OverlayService", "Could not apply overlay touch mode", it) }
         }
     }
 
@@ -401,6 +412,36 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         ).also { it.start() }
     }
 
+    private fun applyGhostTouchMode() {
+        val view = overlayView ?: return
+        val shouldBeUntouchable = settings.ghostTouchEnabled
+        val isUntouchable = (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
+        if (shouldBeUntouchable != isUntouchable) {
+            params.flags = if (shouldBeUntouchable) {
+                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            runCatching { windowManager.updateViewLayout(view, params) }
+                .onFailure { Log.e("OverlayService", "Could not change ghost touch mode", it) }
+        }
+    }
+
+    private fun moveOverlayTo(x: Int, y: Int) {
+        if (!::params.isInitialized || overlayView == null) {
+            settings.savePosition(x, y)
+            return
+        }
+        val screen = screenSize()
+        val maxX = (screen.x - params.width).coerceAtLeast(0)
+        val maxY = (screen.y - params.height).coerceAtLeast(0)
+        params.x = x.coerceIn(0, maxX)
+        params.y = y.coerceIn(0, maxY)
+        windowManager.updateViewLayout(overlayView, params)
+        settings.savePosition(params.x, params.y)
+        controller.placeAt(params.x, params.y)
+    }
+
     private fun applySettings() {
         renderer.setScale(settings.scale)
         renderer.setAnimationsEnabled(settings.animationsEnabled)
@@ -425,6 +466,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             }
             Settings.KEY_WANDER -> controller.wanderEnabled = settings.wanderEnabled
             Settings.KEY_FACE_TRACKING -> { startForegroundNotification(); updateFaceTracking() }
+            Settings.KEY_GHOST_TOUCH -> applyGhostTouchMode()
             Settings.KEY_MODEL -> rebuildOverlay()
             Settings.KEY_MENU_COLOR -> radialMenuView?.let { dismissRadialMenu(); showRadialMenu() }
         }
@@ -772,6 +814,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     companion object {
         const val ACTION_STOPPED = "com.foxgirlsupremacy.companion.action.OVERLAY_STOPPED"
         private const val ACTION_RECALIBRATE_TRACKING = "com.foxgirlsupremacy.companion.action.RECALIBRATE_TRACKING"
+        private const val ACTION_MOVE_OVERLAY = "com.foxgirlsupremacy.companion.action.MOVE_OVERLAY"
+        private const val EXTRA_X = "overlay_x"
+        private const val EXTRA_Y = "overlay_y"
         @Volatile var isRunning: Boolean = false
             private set
 
@@ -804,6 +849,14 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
 
         fun stop(context: Context) {
             context.stopService(Intent(context, OverlayService::class.java))
+        }
+
+        fun moveOverlay(context: Context, x: Int, y: Int) {
+            val intent = Intent(context, OverlayService::class.java)
+                .setAction(ACTION_MOVE_OVERLAY)
+                .putExtra(EXTRA_X, x)
+                .putExtra(EXTRA_Y, y)
+            if (isRunning) context.startService(intent) else Settings(context).savePosition(x, y)
         }
 
         fun recalibrate(context: Context): Boolean {
