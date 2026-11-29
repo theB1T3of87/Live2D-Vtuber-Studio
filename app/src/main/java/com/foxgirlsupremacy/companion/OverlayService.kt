@@ -52,6 +52,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private var trackingStatusView: TextView? = null
     private val hideTrackingStatusRunnable = Runnable { updateTrackingStatus(null) }
     private var petModeActive = false
+    private var rendererReady = false
     private lateinit var params: WindowManager.LayoutParams
 
     private val handler = Handler(Looper.getMainLooper())
@@ -217,6 +218,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun addOverlay(forcedX: Int? = null, forcedY: Int? = null) {
+        rendererReady = renderer !is VirtualFaceCaptureRenderer
         val view = renderer.createView(this)
         renderer.setState(CharacterState.IDLE)
 
@@ -292,6 +294,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun markOverlayReady() {
+        rendererReady = true
         hideLoading()
         val currentView = overlayView ?: return
         if (!settings.ghostTouchMode && (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
@@ -420,15 +423,13 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val shouldPassThrough = settings.ghostTouchMode
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else if (renderer !is VirtualFaceCaptureRenderer || isRendererReady()) {
+        } else if (rendererReady) {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
         runCatching { windowManager.updateViewLayout(view, params) }
             .onFailure { Log.e("OverlayService", "Could not update ghost touch mode", it) }
     }
 
-    private fun isRendererReady(): Boolean =
-        (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
         when (key) {
