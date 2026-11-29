@@ -36,6 +36,10 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_MINIMUM_TRACKING_FPS, 2).coerceIn(0, 10)
         set(value) = prefs.edit().putInt(KEY_MINIMUM_TRACKING_FPS, value.coerceIn(0, 10)).apply()
 
+    var ghostTouchEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GHOST_TOUCH, false)
+        set(value) = prefs.edit().putBoolean(KEY_GHOST_TOUCH, value).apply()
+
     var faceTrackingEnabled: Boolean
         get() = prefs.getBoolean(KEY_FACE_TRACKING, false)
         set(value) = prefs.edit().putBoolean(KEY_FACE_TRACKING, value).apply()
@@ -94,6 +98,7 @@ class Settings(context: Context) {
         const val KEY_ANIMATIONS = "animations_enabled"
         const val KEY_WANDER = "wander_enabled"
         const val KEY_FACE_TRACKING = "face_tracking_enabled"
+        const val KEY_GHOST_TOUCH = "ghost_touch_enabled"
         const val KEY_STUDIO_RENDER_FPS = "studio_render_fps"
         const val KEY_TRACKING_SMOOTHING = "tracking_smoothing"
         const val KEY_MINIMUM_TRACKING_FPS = "minimum_tracking_fps"
