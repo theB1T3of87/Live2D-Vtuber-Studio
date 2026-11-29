@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.util.Log
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -261,17 +262,41 @@ class StudioActivity : AppCompatActivity() {
         trackingButton.text = "Parar rastreamento"
         renderer.setFaceTrackingActive(true)
         statusText.text = "Iniciando VirtualFaceCapture…"
-        tracker = VirtualFaceCaptureController(
-            context = this,
-            onFrame = { blendShapes, headPose ->
-                renderer.onFaceCaptureFrame(blendShapes, headPose)
-            },
-            onStatus = { message -> statusText.text = message },
-            onFps = { fps -> fpsText.text = "Rastreamento: ${"%.1f".format(fps)} FPS" },
-            onCalibration = { calibrating ->
-                calibrationText.text = if (calibrating) "Calibração: em andamento" else "Calibração: pronta"
-            },
-        ).also { it.start() }
+
+        try {
+            val controller = VirtualFaceCaptureController(
+                context = this,
+                onFrame = { blendShapes, headPose ->
+                    renderer.onFaceCaptureFrame(blendShapes, headPose)
+                },
+                onStatus = { message ->
+                    if (!isFinishing && !isDestroyed) statusText.text = message
+                },
+                onFps = { fps ->
+                    if (!isFinishing && !isDestroyed) {
+                        fpsText.text = "Rastreamento: ${"%.1f".format(fps)} FPS"
+                    }
+                },
+                onCalibration = { calibrating ->
+                    if (!isFinishing && !isDestroyed) {
+                        calibrationText.text =
+                            if (calibrating) "Calibração: em andamento" else "Calibração: pronta"
+                    }
+                },
+            )
+            tracker = controller
+            controller.start()
+        } catch (error: Throwable) {
+            // Creating the native PipelineFaceTracker can fail before start()
+            // gets a chance to run. Restore the Studio instead of crashing it.
+            Log.e("StudioActivity", "Could not create face tracker", error)
+            tracker = null
+            tracking = false
+            renderer.setFaceTrackingActive(false)
+            trackingButton.text = "Iniciar rastreamento"
+            statusText.text =
+                "Não foi possível iniciar o rastreamento: ${error.javaClass.simpleName}"
+        }
     }
 
     private fun stopTracking() {
