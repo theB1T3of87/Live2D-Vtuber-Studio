@@ -70,6 +70,10 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_GHOST_TOUCH, false)
         set(value) = prefs.edit().putBoolean(KEY_GHOST_TOUCH, value).apply()
 
+    var overlayOpacity: Float
+        get() = prefs.getFloat(KEY_OVERLAY_OPACITY, 1.0f).coerceIn(0.1f, 1.0f)
+        set(value) = prefs.edit().putFloat(KEY_OVERLAY_OPACITY, value.coerceIn(0.1f, 1.0f)).apply()
+
     fun savePosition(x: Int, y: Int) {
         prefs.edit().putInt(KEY_POS_X, x).putInt(KEY_POS_Y, y).apply()
     }
@@ -120,6 +124,7 @@ class Settings(context: Context) {
         const val KEY_POS_X = "pos_x"
         const val KEY_POS_Y = "pos_y"
         const val KEY_GHOST_TOUCH = "ghost_touch_mode"
+        const val KEY_OVERLAY_OPACITY = "overlay_opacity"
         private const val KEY_PORTRAIT_X = "portrait_pos_x_norm"
         private const val KEY_PORTRAIT_Y = "portrait_pos_y_norm"
         private const val KEY_LANDSCAPE_X = "landscape_pos_x_norm"
