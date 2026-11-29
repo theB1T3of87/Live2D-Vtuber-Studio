@@ -261,6 +261,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             gravity = Gravity.TOP or Gravity.START
             x = startX
             y = startY
+            alpha = settings.overlayOpacity
         }
 
         controller.screenWidth = screen.x
@@ -421,9 +422,8 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val view = overlayView ?: return
         if (!::params.isInitialized) return
         val shouldPassThrough = settings.ghostTouchMode
-        // Touch passthrough changes input routing only; keep the overlay fully opaque
-        // at the window level so Android never applies an unintended window alpha.
-        params.alpha = 1.0f
+        // Keep opacity user-configurable; touch passthrough must not override it.
+        params.alpha = settings.overlayOpacity
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
@@ -452,6 +452,12 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             Settings.KEY_WANDER -> controller.wanderEnabled = settings.wanderEnabled
             Settings.KEY_FACE_TRACKING -> { startForegroundNotification(); updateFaceTracking() }
             Settings.KEY_GHOST_TOUCH -> applyGhostTouchMode()
+            Settings.KEY_OVERLAY_OPACITY -> {
+                if (::params.isInitialized) {
+                    params.alpha = settings.overlayOpacity
+                    overlayView?.let { windowManager.updateViewLayout(it, params) }
+                }
+            }
             Settings.KEY_MODEL -> rebuildOverlay()
             Settings.KEY_MENU_COLOR -> radialMenuView?.let { dismissRadialMenu(); showRadialMenu() }
         }
