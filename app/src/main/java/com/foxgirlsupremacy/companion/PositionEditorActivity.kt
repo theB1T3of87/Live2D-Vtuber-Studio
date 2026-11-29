@@ -82,8 +82,8 @@ class PositionEditorActivity : AppCompatActivity() {
         val save = MaterialButton(this).apply {
             text = "Salvar posições"
             setOnClickListener {
-                savePreview(true, portraitPreview, portraitModel)
-                savePreview(false, landscapePreview, landscapeModel)
+                savePreview(false, portraitPreview, portraitModel)
+                savePreview(true, landscapePreview, landscapeModel)
                 Toast.makeText(this@PositionEditorActivity, "Posições salvas!", Toast.LENGTH_SHORT).show()
                 finish()
             }
@@ -95,8 +95,8 @@ class PositionEditorActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
 
-        portraitPreview.post { restorePreview(true, portraitPreview, portraitModel) }
-        landscapePreview.post { restorePreview(false, landscapePreview, landscapeModel) }
+        portraitPreview.post { restorePreview(false, portraitPreview, portraitModel) }
+        landscapePreview.post { restorePreview(true, landscapePreview, landscapeModel) }
     }
 
     private fun previewFrame(width: Int, height: Int): FrameLayout =
@@ -127,13 +127,20 @@ class PositionEditorActivity : AppCompatActivity() {
             val parent = view.parent as? FrameLayout ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    view.tag = floatArrayOf(event.rawX - view.x, event.rawY - view.y)
+                    val location = IntArray(2)
+                    parent.getLocationOnScreen(location)
+                    view.tag = floatArrayOf(
+                        event.rawX - location[0] - view.x,
+                        event.rawY - location[1] - view.y,
+                    )
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val offset = view.tag as? FloatArray ?: return@setOnTouchListener false
-                    view.x = (event.rawX - offset[0]).coerceIn(0f, (parent.width - view.width).coerceAtLeast(0).toFloat())
-                    view.y = (event.rawY - offset[1] - parent.top).coerceIn(0f, (parent.height - view.height).coerceAtLeast(0).toFloat())
+                    val location = IntArray(2)
+                    parent.getLocationOnScreen(location)
+                    view.x = (event.rawX - location[0] - offset[0]).coerceIn(0f, (parent.width - view.width).coerceAtLeast(0).toFloat())
+                    view.y = (event.rawY - location[1] - offset[1]).coerceIn(0f, (parent.height - view.height).coerceAtLeast(0).toFloat())
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
