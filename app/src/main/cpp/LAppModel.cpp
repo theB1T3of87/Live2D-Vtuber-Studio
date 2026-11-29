@@ -55,6 +55,9 @@ LAppModel::LAppModel()
     _idParamEyeROpen = CubismFramework::GetIdManager()->GetId("ParamEyeROpen");
     _idParamMouthForm = CubismFramework::GetIdManager()->GetId("ParamMouthForm");
     _idParamMouthOpenY = CubismFramework::GetIdManager()->GetId("ParamMouthOpenY");
+    _idParamMouthSmile = CubismFramework::GetIdManager()->GetId("ParamMouthSmile");
+    _idParamEyeLSmile = CubismFramework::GetIdManager()->GetId("ParamEyeLSmile");
+    _idParamEyeRSmile = CubismFramework::GetIdManager()->GetId("ParamEyeRSmile");
 
     _indexParamAngleX = -1;
     _indexParamAngleY = -1;
@@ -66,6 +69,9 @@ LAppModel::LAppModel()
     _indexParamEyeBallY = -1;
     _indexParamMouthForm = -1;
     _indexParamMouthOpenY = -1;
+    _indexParamMouthSmile = -1;
+    _indexParamEyeLSmile = -1;
+    _indexParamEyeRSmile = -1;
 }
 
 LAppModel::~LAppModel()
@@ -187,6 +193,9 @@ void LAppModel::SetupModel(ICubismModelSetting* setting)
             _indexParamEyeBallY = _model->GetParameterIndex(_idParamEyeBallY);
             _indexParamMouthForm = _model->GetParameterIndex(_idParamMouthForm);
             _indexParamMouthOpenY = _model->GetParameterIndex(_idParamMouthOpenY);
+            _indexParamMouthSmile = _model->GetParameterIndex(_idParamMouthSmile);
+            _indexParamEyeLSmile = _model->GetParameterIndex(_idParamEyeLSmile);
+            _indexParamEyeRSmile = _model->GetParameterIndex(_idParamEyeRSmile);
         }
     }
 
@@ -518,6 +527,13 @@ void LAppModel::Update()
         setParam(_indexParamEyeBallY, "ParamEyeBallY", face.gazeY);
         setParam(_indexParamMouthForm, "ParamMouthForm", face.mouthForm);
         setParam(_indexParamMouthOpenY, "ParamMouthOpenY", face.mouthOpen);
+        // Feed the positive half of MouthForm to dedicated smile channels too.
+        // Models without these optional parameters simply keep using ParamMouthForm.
+        const csmFloat32 smileValue = (face.mouthForm - 1.0f < 0.0f)
+            ? 0.0f : (face.mouthForm - 1.0f > 1.0f ? 1.0f : face.mouthForm - 1.0f);
+        setParam(_indexParamMouthSmile, "ParamMouthSmile", smileValue);
+        setParam(_indexParamEyeLSmile, "ParamEyeLSmile", smileValue);
+        setParam(_indexParamEyeRSmile, "ParamEyeRSmile", smileValue);
 
         if (logFaceFrame)
         {
