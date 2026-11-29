@@ -220,6 +220,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
     private fun addOverlay(forcedX: Int? = null, forcedY: Int? = null) {
         rendererReady = renderer !is VirtualFaceCaptureRenderer
         val view = renderer.createView(this)
+        // GLSurfaceView owns a separate Surface; WindowManager.LayoutParams.alpha
+        // does not reliably composite that surface. Apply opacity to the actual view.
+        view.alpha = settings.overlayOpacity
         renderer.setState(CharacterState.IDLE)
 
         val screen = screenSize()
@@ -261,7 +264,7 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             gravity = Gravity.TOP or Gravity.START
             x = startX
             y = startY
-            alpha = settings.overlayOpacity
+            alpha = 1.0f
         }
 
         controller.screenWidth = screen.x
@@ -422,8 +425,9 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
         val view = overlayView ?: return
         if (!::params.isInitialized) return
         val shouldPassThrough = settings.ghostTouchMode
-        // Keep opacity user-configurable; touch passthrough must not override it.
-        params.alpha = settings.overlayOpacity
+        // Keep the window opaque; the renderer surface itself receives the opacity.
+        params.alpha = 1.0f
+        view.alpha = settings.overlayOpacity
         if (shouldPassThrough) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else if (rendererReady) {
@@ -454,7 +458,8 @@ class OverlayService : LifecycleService(), SharedPreferences.OnSharedPreferenceC
             Settings.KEY_GHOST_TOUCH -> applyGhostTouchMode()
             Settings.KEY_OVERLAY_OPACITY -> {
                 if (::params.isInitialized) {
-                    params.alpha = settings.overlayOpacity
+                    params.alpha = 1.0f
+                    overlayView?.alpha = settings.overlayOpacity
                     overlayView?.let { windowManager.updateViewLayout(it, params) }
                 }
             }
