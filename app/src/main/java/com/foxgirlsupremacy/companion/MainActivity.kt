@@ -46,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sizeValue: TextView
     private lateinit var minimumFpsSlider: Slider
     private lateinit var minimumFpsValue: TextView
+    private lateinit var opacitySlider: Slider
+    private lateinit var opacityValue: TextView
     private lateinit var permissionsText: TextView
     private lateinit var grantButton: MaterialButton
     private var studioLaunchReceiver: BroadcastReceiver? = null
@@ -148,6 +150,8 @@ class MainActivity : AppCompatActivity() {
         sizeValue = findViewById(R.id.text_size_value)
         minimumFpsSlider = findViewById(R.id.slider_minimum_tracking_fps)
         minimumFpsValue = findViewById(R.id.text_minimum_tracking_fps)
+        opacitySlider = findViewById(R.id.slider_overlay_opacity)
+        opacityValue = findViewById(R.id.text_overlay_opacity)
         permissionsText = findViewById(R.id.text_permissions)
         grantButton = findViewById(R.id.button_grant)
         recordButton = findViewById(R.id.button_record)
@@ -230,6 +234,8 @@ class MainActivity : AppCompatActivity() {
         faceTrackingSwitch.isChecked = settings.faceTrackingEnabled
         minimumFpsSlider.value = settings.minimumTrackingFps.toFloat()
         updateMinimumFpsLabel(settings.minimumTrackingFps)
+        opacitySlider.value = (settings.overlayOpacity * 100f).coerceIn(10f, 100f)
+        updateOpacityLabel(opacitySlider.value.toInt())
         sizeSlider.value = settings.scale.coerceIn(0.5f, 5.0f)
         updateSizeLabel(settings.scale)
         populateModels()
@@ -280,6 +286,11 @@ class MainActivity : AppCompatActivity() {
         minimumFpsSlider.addOnChangeListener { _, value, _ ->
             settings.minimumTrackingFps = value.toInt()
             updateMinimumFpsLabel(value.toInt())
+        }
+
+        opacitySlider.addOnChangeListener { _, value, _ ->
+            settings.overlayOpacity = value / 100f
+            updateOpacityLabel(value.toInt())
         }
 
         grantButton.setOnClickListener { requestMissingPermissions() }
@@ -353,6 +364,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSizeLabel(scale: Float) {
         sizeValue.text = "${(scale * 100).toInt()} %"
+    }
+
+    private fun updateOpacityLabel(value: Int) {
+        opacityValue.text = "Opacidade do modelo: $value%"
     }
 
     private fun updateMinimumFpsLabel(value: Int) {
